@@ -21,7 +21,7 @@ goto collect
 
 :run
 if exist "%IN%\*" (
-  for %%E in (ply las laz txt obj glb gltf fbx) do (
+  for %%E in (ply las laz e57 txt obj glb gltf fbx) do (
     for %%F in ("%IN%\*.%%E") do (
       echo %%~nF | findstr /i /c:".converted" >nul || call :one "%%~fF"
     )

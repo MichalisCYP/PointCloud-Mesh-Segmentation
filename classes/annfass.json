@@ -1,0 +1,18 @@
+[
+  {"name": "arch",     "prompts": ["arch"],                          "weight": 1.0},
+  {"name": "beams",    "prompts": ["wooden beam"],                   "weight": 1.0},
+  {"name": "buttress", "prompts": ["buttress"],                      "weight": 1.0},
+  {"name": "canopy",   "prompts": ["canopy", "awning"],              "weight": 1.0},
+  {"name": "column",   "prompts": ["column"],                        "weight": 1.0},
+  {"name": "dome",     "prompts": ["dome"],                          "weight": 1.0},
+  {"name": "door",     "prompts": ["door"],                          "weight": 1.0},
+  {"name": "floor",    "prompts": ["floor", "ground"],               "weight": 0.8},
+  {"name": "ornament", "prompts": ["ornament", "decorative carving"], "weight": 1.0},
+  {"name": "railings", "prompts": ["railing"],                       "weight": 1.0},
+  {"name": "roof",     "prompts": ["roof"],                          "weight": 0.8},
+  {"name": "shutters", "prompts": ["window shutters"],               "weight": 1.0},
+  {"name": "stairs",   "prompts": ["stairs"],                        "weight": 1.0},
+  {"name": "tower",    "prompts": ["tower", "minaret", "bell tower"], "weight": 1.0},
+  {"name": "wall",     "prompts": ["wall"],                          "weight": 0.6},
+  {"name": "window",   "prompts": ["window"],                        "weight": 1.0}
+]

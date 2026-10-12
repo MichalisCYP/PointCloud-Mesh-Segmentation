@@ -16,12 +16,13 @@ PALETTE = np.array([
     [230, 25, 75], [60, 180, 75], [255, 225, 25], [0, 130, 200], [245, 130, 48],
     [145, 30, 180], [70, 240, 240], [240, 50, 230], [210, 245, 60], [128, 128, 128],
     [0, 128, 128], [170, 110, 40], [128, 0, 0], [0, 0, 128], [255, 250, 200],
+    [40, 40, 40], [170, 255, 195], [128, 128, 0], [255, 215, 180], [220, 190, 255],
 ], np.uint8)
 
 
 def colors_for(labels):
     c = PALETTE[np.asarray(labels) % len(PALETTE)].copy()
-    c[np.asarray(labels) < 0] = 0
+    c[np.asarray(labels) < 0] = 190  # undetermined: light grey
     return c
 
 
@@ -53,6 +54,20 @@ def write_labelled_mesh(mesh, label, path):
     face["label"] = label
     face["red"], face["green"], face["blue"] = rgb.T
     PlyData([PlyElement.describe(vertex, "vertex"), PlyElement.describe(face, "face")]).write(path)
+
+
+def write_class_glb(mesh, label, names, path):
+    """GLB with one named, coloured object per class (orbit / toggle classes in Blender)."""
+    scene = trimesh.Scene()
+    for c in np.unique(label):
+        faces = np.flatnonzero(label == c)
+        part = mesh.submesh([faces], append=True, repair=False)
+        rgb = colors_for([c])[0]
+        part.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
+            name=names[c] if 0 <= c < len(names) else "unlabelled",
+            baseColorFactor=[int(rgb[0]), int(rgb[1]), int(rgb[2]), 255], roughnessFactor=0.9))
+        scene.add_geometry(part, geom_name=names[c] if 0 <= c < len(names) else "unlabelled")
+    scene.export(path)
 
 
 def main():

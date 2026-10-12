@@ -1,4 +1,4 @@
-"""Convert a point cloud (.ply / .las / .laz / .txt) into Pointcept format.
+﻿"""Convert a point cloud (.ply / .las / .laz / .txt) into Pointcept format.
 
 Examples:
     # labelled LAS scan, tiled for an 8 GB GPU
@@ -47,6 +47,33 @@ def read_las(path, label_field, _):
     return coord, color, None, label
 
 
+def read_e57(path, *_):
+    """All scans of an E57, moved into one coordinate frame with their poses."""
+    import pye57
+
+    e57 = pye57.E57(str(path))
+    coords, colors = [], []
+    for i in range(e57.scan_count):
+        d = e57.read_scan(i, transform=True, colors=True, intensity=True, ignore_missing_fields=True)
+        xyz = np.stack([d["cartesianX"], d["cartesianY"], d["cartesianZ"]], 1)
+        if "colorRed" in d:
+            rgb = np.stack([d["colorRed"], d["colorGreen"], d["colorBlue"]], 1)
+        elif "intensity" in d:  # no RGB: grey from intensity
+            it = d["intensity"].astype(np.float64)
+            it = (it - np.percentile(it, 1)) / max(np.ptp(np.percentile(it, [1, 99])), 1e-9)
+            rgb = np.repeat((np.clip(it, 0, 1) * 255)[:, None], 3, 1)
+        else:
+            rgb = np.full((len(xyz), 3), 180)
+        ok = np.isfinite(xyz).all(1) & (np.abs(xyz).sum(1) > 0)  # drop invalid/zero returns
+        coords.append(xyz[ok])
+        colors.append(rgb[ok])
+        print(f"  scan {i + 1}/{e57.scan_count}: {ok.sum()} points")
+    rgb = np.concatenate(colors)
+    if rgb.max() > 255:
+        rgb = rgb / (256.0 if rgb.max() > 255 * 16 else rgb.max() / 255)
+    return np.concatenate(coords), rgb.astype(np.uint8), None, None
+
+
 def read_txt(path, _, cols):
     cols = cols.split(",")
     data = np.loadtxt(path, delimiter="," if path.suffix == ".csv" else None)
@@ -71,7 +98,7 @@ def main():
 
     src = Path(args.input)
     ext = src.suffix.lower()
-    reader = {".las": read_las, ".laz": read_las, ".txt": read_txt, ".csv": read_txt}.get(ext, read_ply)
+    reader = {".las": read_las, ".laz": read_las, ".e57": read_e57, ".txt": read_txt, ".csv": read_txt}.get(ext, read_ply)
     coord, color, normal, label = reader(src, args.label_field, args.txt_cols)
     print(f"{src.name}: {len(coord)} points")
 
