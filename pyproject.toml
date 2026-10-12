@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "segkit"
+version = "0.2.0"
+description = "Shared tools for point cloud and mesh segmentation of heritage buildings"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    "plyfile",
+    "trimesh",
+    "laspy[lazrs]",
+    "pye57",
+    "pillow",
+]
+
+[tool.setuptools]
+packages = ["segkit"]

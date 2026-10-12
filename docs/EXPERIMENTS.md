@@ -1,0 +1,21 @@
+# Experiment log
+
+One row per run worth keeping. Results live in `results/<method>/<run>/` (git-ignored); `run.json` there has the exact options.
+
+## Ground truth status
+
+No expert labels yet, so no accuracy numbers. Reference to beat (ANNFASS paper, Artopoulos et al. 2023, 16 classes, 10 test buildings, fine-tuned MID-FC): **accuracy 68.5, shape IoU 24.8, part IoU 28.0**. Evaluate with `tools/evaluate.py` once labelled meshes are available.
+
+## Runs
+
+| Date | Method | Input | Classes | Options | Outcome |
+|---|---|---|---|---|---|
+| 2026-10-12 | sam3_multiview | StavrosMisirikou.fbx (mosque mesh, 2,136 faces, textured) | arch | orbit, 36 views | Dome, roof, walls, doors/windows, cornices found. Run `StavrosMisirikou_arch`. |
+| 2026-10-12 | sam3_multiview | StavrosMisirikou.fbx | annfass | orbit, 36 views | Minaret→tower, dome, roof, wall, window, door, arch over entrance. Ground plate→floor. Run `StavrosMisirikou_annfass`. |
+| 2026-10-12 | sam3_multiview | AgiosSavvas.e57 (57.4 M pts, 1 scan, RGB, building block exterior) | annfass | orbit, zoom 1.8, 36 views | Roofs, walls, windows, garage doors, balcony railings good. 54% undetermined (street, clutter, some missed walls); 47% of rendered points unseen. Run `AgiosSavvas_annfass`. |
+
+## Fixes that changed results
+
+- Mesh texture colours were dropped (glTF PBR material) → fixed before the mosque runs.
+- Points with no detection were assigned class 0 ("arch") → now undetermined. Mosque "arch" 297 K → 12 K points; Agios Savvas "arch" 52% → <0.1%.
+- Mesh sampling was unseeded, so `--relabel` mismatched points → seeded.

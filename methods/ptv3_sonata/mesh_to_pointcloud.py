@@ -2,7 +2,7 @@
 point came from so predictions can be voted back onto the mesh.
 
 Example:
-    python mesh_to_pointcloud.py facade.obj data/heritage/test --points 3000000 --tile 10
+    python methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj data/heritage/test --points 3000000 --tile 10
 
 Writes the scene like prepare_pointcloud.py and saves face_index.npy under
 data/heritage/meta/<name>/. A .ply mesh with a per-face integer "label"
@@ -12,9 +12,9 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-import trimesh
 
-from common import save_scene
+from pointcept_format import save_scene
+from segkit.io import load_mesh, sample_mesh
 
 
 def main():
@@ -26,13 +26,8 @@ def main():
     ap.add_argument("--buffer", type=float, default=2.0)
     args = ap.parse_args()
 
-    mesh = trimesh.load(args.mesh, force="mesh", process=False)
-    try:
-        coord, face_index, color = trimesh.sample.sample_surface(mesh, args.points, sample_color=True)
-        color = np.asarray(color)[:, :3]
-    except Exception:  # no usable texture or vertex colours
-        coord, face_index = trimesh.sample.sample_surface(mesh, args.points)
-        color = None
+    mesh = load_mesh(args.mesh)
+    coord, face_index, color = sample_mesh(mesh, args.points)
 
     segment = None
     if args.mesh.lower().endswith(".ply"):

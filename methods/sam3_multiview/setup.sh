@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Setup for the no-training pipeline (SAM 3 text prompts) on an NVIDIA GPU, e.g. RTX 2080 8 GB.
 #
-#   bash envs/setup_zero_shot.sh
+#   bash methods/sam3_multiview/setup.sh
 #
 # Needs: Linux or WSL2, NVIDIA driver >= 570 (CUDA 12.8 wheels), conda/mamba, git.
 # BEFORE running: request access to the SAM 3 weights at https://huggingface.co/facebook/sam3
 # and log in once with:  hf auth login   (create a read token on huggingface.co)
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 SAM3_DIR="${SAM3_DIR:-$REPO/../sam3}"
 ENV=heritage-sam3
 CONDA=$(command -v mamba || command -v conda)
@@ -21,7 +21,7 @@ run() { $CONDA run -n $ENV --no-capture-output "$@"; }
 run pip install torch==2.10.0 torchvision --index-url https://download.pytorch.org/whl/cu128
 [ -d "$SAM3_DIR" ] || git clone https://github.com/facebookresearch/sam3.git "$SAM3_DIR"
 run pip install -e "$SAM3_DIR"
-run pip install numpy scipy plyfile trimesh "laspy[lazrs]" pillow huggingface_hub
+run pip install -e "$REPO" huggingface_hub   # segkit + its dependencies
 
 echo
 echo "== SAM 3 smoke test (downloads the weights on first run) =="

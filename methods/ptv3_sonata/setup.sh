@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-shot setup of Pointcept + Sonata for an NVIDIA RTX 2080 (Turing, sm_75, 8 GB).
 #
-#   bash envs/setup_2080.sh [install_dir]      (default: ../Pointcept next to this repo)
+#   bash methods/ptv3_sonata/setup.sh [install_dir]      (default: ../Pointcept next to this repo)
 #
 # Needs: Linux (or WSL2), NVIDIA driver >= 550, conda/mamba, git, curl.
 # Creates conda env "pointcept-2080" (Python 3.10, PyTorch 2.5.0, CUDA 12.4),
@@ -9,7 +9,8 @@
 # downloads the Sonata pretrained weights and links this repo's configs/data.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+METHOD="$REPO/methods/ptv3_sonata"
 DEST="${1:-$REPO/../Pointcept}"
 POINTCEPT_COMMIT=1342eda30e96cbb5fadf5374ff8eb18f6de15c71   # tested config layout
 ENV=pointcept-2080
@@ -46,15 +47,15 @@ if [ ! -f weights/sonata/pretrain-sonata-v1m1-0-base.pth ]; then
 fi
 
 # Link this repo's configs and data into Pointcept
-ln -sfn "$REPO/pointcept_configs/heritage" configs/heritage
+ln -sfn "$METHOD/configs" configs/heritage
 mkdir -p "$REPO/data/heritage"/{train,val,test}
 mkdir -p data && ln -sfn "$REPO/data/heritage" data/heritage
 
 echo
 echo "== GPU smoke test =="
-$CONDA run -n $ENV --no-capture-output python "$REPO/scripts/gpu_smoke_test.py" \
+$CONDA run -n $ENV --no-capture-output python "$METHOD/gpu_smoke_test.py" \
   --config configs/heritage/semseg-sonata-heritage-dec.py \
   --weight weights/sonata/pretrain-sonata-v1m1-0-base.pth --points 80000
 
 echo
-echo "Done. Next:  conda activate $ENV && cd $DEST   (then follow docs/PLAN.md)"
+echo "Done. Next:  conda activate $ENV && cd $DEST   (then follow methods/ptv3_sonata/README.md)"

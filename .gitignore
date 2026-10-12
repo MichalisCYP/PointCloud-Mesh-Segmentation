@@ -1,8 +1,12 @@
-data/
+# inputs and outputs (large, local)
+data/*
+!data/README.md
+results/
+*.converted.glb
+
+# environments, caches, third-party checkouts
+.venv/
+__pycache__/
+*.egg-info/
 exp/
 weights/
-__pycache__/
-results/
-.venv/
-*.converted.glb
-results/

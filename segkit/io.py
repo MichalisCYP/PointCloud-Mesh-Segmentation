@@ -1,0 +1,152 @@
+"""Reading point clouds and meshes into numpy / trimesh."""
+import glob
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+POINT_CLOUD_EXTS = {".las", ".laz", ".e57", ".txt", ".csv"}
+BLENDER_EXTS = {".fbx", ".dae", ".usd", ".usda", ".usdc", ".usdz", ".abc"}
+MESH_EXTS = {".obj", ".glb", ".gltf", ".stl", ".off"} | BLENDER_EXTS
+INPUT_EXTS = POINT_CLOUD_EXTS | MESH_EXTS | {".ply"}
+
+
+# ----------------------------------------------------------------------------- point clouds
+def is_point_cloud(path):
+    """True for point cloud files; a .ply counts as a mesh only if it has faces."""
+    path = Path(path)
+    ext = path.suffix.lower()
+    if ext == ".ply":
+        from plyfile import PlyData
+
+        ply = PlyData.read(str(path))
+        return not ("face" in ply and ply["face"].count > 0)
+    return ext in POINT_CLOUD_EXTS
+
+
+def read_point_cloud(path, label_field=None, txt_cols="x,y,z,r,g,b,label"):
+    """Return (coord float64 (N,3), color uint8 (N,3) or None, normal or None, label or None)."""
+    path = Path(path)
+    ext = path.suffix.lower()
+    reader = {".las": _read_las, ".laz": _read_las, ".e57": _read_e57,
+              ".txt": _read_txt, ".csv": _read_txt}.get(ext, _read_ply)
+    coord, color, normal, label = reader(path, label_field, txt_cols)
+    if color is not None:
+        color = np.asarray(color).astype(np.uint8)
+    return np.asarray(coord, np.float64), color, normal, label
+
+
+def _read_ply(path, label_field, _):
+    from plyfile import PlyData
+
+    v = PlyData.read(str(path))["vertex"].data
+    names = set(v.dtype.names)
+    coord = np.stack([v["x"], v["y"], v["z"]], 1).astype(np.float64)
+    color = np.stack([v["red"], v["green"], v["blue"]], 1) if {"red", "green", "blue"} <= names else None
+    normal = np.stack([v["nx"], v["ny"], v["nz"]], 1) if {"nx", "ny", "nz"} <= names else None
+    label = np.asarray(v[label_field]) if label_field and label_field in names else None
+    return coord, color, normal, label
+
+
+def _read_las(path, label_field, _):
+    import laspy
+
+    las = laspy.read(str(path))
+    coord = np.stack([las.x, las.y, las.z], 1)
+    color = None
+    if {"red", "green", "blue"} <= set(las.point_format.dimension_names):
+        rgb = np.stack([las.red, las.green, las.blue], 1)
+        color = (rgb >> 8) if rgb.max() > 255 else rgb  # LAS colour is often 16-bit
+    label = np.asarray(las[label_field]) if label_field else None
+    return coord, color, None, label
+
+
+def _read_e57(path, *_):
+    """All scans of an E57, moved into one coordinate frame with their poses."""
+    import pye57
+
+    e57 = pye57.E57(str(path))
+    coords, colors = [], []
+    for i in range(e57.scan_count):
+        d = e57.read_scan(i, transform=True, colors=True, intensity=True, ignore_missing_fields=True)
+        xyz = np.stack([d["cartesianX"], d["cartesianY"], d["cartesianZ"]], 1)
+        if "colorRed" in d:
+            rgb = np.stack([d["colorRed"], d["colorGreen"], d["colorBlue"]], 1)
+        elif "intensity" in d:  # no RGB: grey from intensity
+            it = d["intensity"].astype(np.float64)
+            it = (it - np.percentile(it, 1)) / max(np.ptp(np.percentile(it, [1, 99])), 1e-9)
+            rgb = np.repeat((np.clip(it, 0, 1) * 255)[:, None], 3, 1)
+        else:
+            rgb = np.full((len(xyz), 3), 180)
+        ok = np.isfinite(xyz).all(1) & (np.abs(xyz).sum(1) > 0)  # drop invalid/zero returns
+        coords.append(xyz[ok])
+        colors.append(rgb[ok])
+        print(f"  scan {i + 1}/{e57.scan_count}: {ok.sum()} points")
+    rgb = np.concatenate(colors)
+    if rgb.max() > 255:
+        rgb = rgb / (256.0 if rgb.max() > 255 * 16 else rgb.max() / 255)
+    return np.concatenate(coords), rgb, None, None
+
+
+def _read_txt(path, _, cols):
+    cols = cols.split(",")
+    data = np.loadtxt(path, delimiter="," if path.suffix == ".csv" else None)
+    get = lambda *names: np.stack([data[:, cols.index(n)] for n in names], 1) if set(names) <= set(cols) else None
+    label = data[:, cols.index("label")] if "label" in cols else None
+    return get("x", "y", "z"), get("r", "g", "b"), get("nx", "ny", "nz"), label
+
+
+# ----------------------------------------------------------------------------- meshes
+def load_mesh(path):
+    """trimesh.Trimesh (all parts merged). FBX & co. are converted to GLB with Blender first."""
+    import trimesh
+
+    path = Path(path)
+    if path.suffix.lower() in BLENDER_EXTS:
+        path = convert_with_blender(path)
+    mesh = trimesh.load(path, force="mesh", process=False)
+    material = getattr(mesh.visual, "material", None)
+    if material is not None and not hasattr(material, "image") and hasattr(material, "to_simple"):
+        mesh.visual.material = material.to_simple()  # glTF PBR -> texture trimesh can sample
+    return mesh
+
+
+def sample_mesh(mesh, n, seed=0):
+    """(xyz, face_index, rgb-or-None) for n surface points. Fixed seed: same points every run."""
+    import trimesh
+
+    try:
+        xyz, face_index, rgb = trimesh.sample.sample_surface(mesh, n, sample_color=True, seed=seed)
+        rgb = np.asarray(rgb)[:, :3].astype(np.uint8)
+    except Exception:  # no usable texture or vertex colours
+        xyz, face_index = trimesh.sample.sample_surface(mesh, n, seed=seed)
+        rgb = None
+    return np.asarray(xyz, np.float64), face_index, rgb
+
+
+def find_blender():
+    cands = [os.environ.get("BLENDER"), shutil.which("blender")]
+    cands += sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender *\blender.exe"),
+                    key=lambda p: [int(x) for x in re.findall(r"\d+", Path(p).parent.name)], reverse=True)
+    cands += ["/usr/bin/blender", "/snap/bin/blender", "/Applications/Blender.app/Contents/MacOS/Blender"]
+    for c in cands:
+        if c and Path(c).exists():
+            return c
+    raise SystemExit("FBX needs Blender: install it or set the BLENDER environment variable to blender.exe")
+
+
+def convert_with_blender(path):
+    """FBX & co. -> cached Z-up GLB next to the input (reused while newer than the source)."""
+    path = Path(path)
+    out = path.with_name(path.stem + ".converted.glb")
+    if out.exists() and out.stat().st_mtime >= path.stat().st_mtime:
+        print(f"using cached conversion {out.name}")
+        return out
+    print(f"converting {path.name} -> {out.name} with Blender ...")
+    script = Path(__file__).with_name("blender_convert.py")
+    subprocess.run([find_blender(), "-b", "--factory-startup", "--python", str(script), "--",
+                    str(path.resolve()), str(out.resolve())], check=True)
+    return out

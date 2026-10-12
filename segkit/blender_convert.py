@@ -1,6 +1,6 @@
 """Convert a mesh Python/trimesh can't read (e.g. FBX) to GLB using Blender.
 
-Runs headless inside Blender; called automatically by zero_shot_segment.py:
+Runs headless inside Blender; called automatically by segkit.io.load_mesh:
     blender -b --factory-startup --python blender_convert.py -- input.fbx output.glb
 
 The GLB is written Z-up (Blender's convention) with textures embedded.

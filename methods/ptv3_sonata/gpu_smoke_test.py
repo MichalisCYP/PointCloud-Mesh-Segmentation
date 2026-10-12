@@ -1,7 +1,7 @@
 """Check that Pointcept + Sonata run on this GPU and how much memory a step takes.
 
-Run from inside the Pointcept checkout (after envs/setup_2080.sh):
-    python /path/to/repo/scripts/gpu_smoke_test.py --config configs/heritage/semseg-sonata-heritage-dec.py \
+Run from inside the Pointcept checkout (after methods/ptv3_sonata/setup.sh):
+    python /path/to/repo/methods/ptv3_sonata/gpu_smoke_test.py --config configs/heritage/semseg-sonata-heritage-dec.py \
         --weight weights/sonata/pretrain-sonata-v1m1-0-base.pth --points 80000
 
 Does one training step (forward + backward, fp16 AMP) on a synthetic scene and

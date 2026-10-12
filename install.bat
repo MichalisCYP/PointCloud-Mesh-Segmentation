@@ -1,5 +1,6 @@
 @echo off
-rem One-time Windows install: Python 3.12 venv in .venv with CUDA PyTorch + SAM 3.
+rem One-time Windows install: Python 3.12 venv in .venv with CUDA PyTorch, segkit and SAM 3
+rem (the sam3_multiview method). Other methods have their own setup in methods\<name>\.
 rem Needs: NVIDIA GPU + driver, git, internet. Blender (optional) for FBX input.
 rem Before the first run: request access at https://huggingface.co/facebook/sam3, then log in
 rem with:  .venv\Scripts\hf.exe auth login
@@ -14,8 +15,8 @@ if not defined UV set "UV=uv"
 if not exist .venv "%UV%" venv .venv --python 3.12 || exit /b 1
 "%UV%" pip install --python .venv\Scripts\python.exe torch==2.10.0 torchvision --index-url https://download.pytorch.org/whl/cu126 || exit /b 1
 if not exist "%REPO%..\sam3" git clone https://github.com/facebookresearch/sam3.git "%REPO%..\sam3" || exit /b 1
-"%UV%" pip install --python .venv\Scripts\python.exe -e "%REPO%..\sam3" "setuptools<81" einops pycocotools psutil ^
-  scipy plyfile trimesh "laspy[lazrs]" pillow pye57 huggingface_hub "triton-windows<3.7" || exit /b 1
+"%UV%" pip install --python .venv\Scripts\python.exe -e "%REPO%." -e "%REPO%..\sam3" "setuptools<81" einops ^
+  pycocotools psutil huggingface_hub pypdf "triton-windows<3.7" || exit /b 1
 
 echo.
 echo Installed. Next:

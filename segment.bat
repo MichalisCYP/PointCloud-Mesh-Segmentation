@@ -1,9 +1,10 @@
 @echo off
-rem Segment point clouds and meshes on Windows. Usage:
+rem Segment point clouds and meshes with the sam3_multiview method (Windows). Usage:
 rem   segment.bat my_scan.las            one file
-rem   segment.bat D:\scans               every .ply .las .laz .txt .obj .glb .fbx in a folder
-rem Results go to results\<name>\  (open the .ply files in CloudCompare or MeshLab)
-rem Extra options are passed through, e.g.  segment.bat facade.obj --up y
+rem   segment.bat D:\scans               every .ply .las .laz .e57 .txt .obj .glb .fbx in a folder
+rem Results go to results\sam3_multiview\<name>_<classes>\  (open the .ply files in CloudCompare or MeshLab)
+rem Extra options are passed through, e.g.  segment.bat scan.e57 --classes annfass --zoom 1.8
+rem All options: .venv\Scripts\python.exe methods\sam3_multiview\segment.py --help
 setlocal enabledelayedexpansion
 set "REPO=%~dp0"
 set "PY=%REPO%.venv\Scripts\python.exe"
@@ -29,10 +30,10 @@ if exist "%IN%\*" (
 ) else (
   call :one "%IN%"
 )
-echo Done. Open results\^<name^>\points_labelled.ply (and mesh_labelled.ply for meshes).
+echo Done. Results are in results\sam3_multiview\ (preview.jpg, points_labelled.ply, mesh_labelled.glb).
 exit /b 0
 
 :one
 echo === %~n1 ===
-"%PY%" "%REPO%scripts\zero_shot_segment.py" "%~1" "%REPO%results\%~n1" --views both --save-views %EXTRA%
+"%PY%" "%REPO%methods\sam3_multiview\segment.py" "%~1" --save-views %EXTRA%
 exit /b 0

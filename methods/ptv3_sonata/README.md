@@ -1,6 +1,6 @@
-# Optional — Training Route (PTv3 + Sonata on an RTX 2080)
+# Method: PTv3 + Sonata (supervised, Pointcept)
 
-_Only needed if the no-training pipeline in [PLAN.md](PLAN.md) is not accurate enough._
+_Supervised route: fine-tune Point Transformer V3 from Sonata weights on labelled scans. Not run yet. Written for an RTX 2080 (8 GB); on the 24 GB Quadro RTX 6000 raise `batch_size` and `point_max`._
 
 **Model:** Point Transformer V3 with **Sonata** pre-trained weights (Pointcept), fine-tuned on your labels.
 **Classes:** ArCH heritage taxonomy — arch, column, moldings, floor, door/window, wall, stairs, vault, roof, other.
@@ -13,7 +13,7 @@ Survey and alternatives: [RESEARCH.md](RESEARCH.md).
 ## Step 1 — Install (once, ~30 min)
 
 ```bash
-bash envs/setup_2080.sh            # creates conda env "pointcept-2080", clones Pointcept next to this repo
+bash methods/ptv3_sonata/setup.sh            # creates conda env "pointcept-2080", clones Pointcept next to this repo
 conda activate pointcept-2080
 cd ../Pointcept
 ```
@@ -34,15 +34,15 @@ Run from the **repo** folder (same env). Each command writes `data/heritage/<spl
 
 ```bash
 # Labelled point clouds  -> train (most) and val (1–2 buildings you never train on)
-python scripts/prepare_pointcloud.py church.las   data/heritage/train --label-field classification --tile 10
-python scripts/prepare_pointcloud.py cloister.ply data/heritage/val   --label-field scalar_label  --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py church.las   data/heritage/train --label-field classification --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py cloister.ply data/heritage/val   --label-field scalar_label  --tile 10
 
 # ArCH benchmark scenes (download from archdataset.polito.it) -> train
-python scripts/prepare_pointcloud.py ArCH_scene.txt data/heritage/train --txt-cols x,y,z,r,g,b,label --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py ArCH_scene.txt data/heritage/train --txt-cols x,y,z,r,g,b,label --tile 10
 
 # Unlabelled point clouds and meshes to segment -> test
-python scripts/prepare_pointcloud.py chapel.laz  data/heritage/test --tile 10
-python scripts/mesh_to_pointcloud.py facade.obj  data/heritage/test --points 3000000 --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py chapel.laz  data/heritage/test --tile 10
+python methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj  data/heritage/test --points 3000000 --tile 10
 ```
 - **Labels must use the 10 ArCH class IDs (0–9).** Use `-1` for unlabelled points. Remap your IDs first if they differ.
 - `--tile 10` splits buildings into 10 m tiles (plus a 2 m context border) so they fit in 8 GB.
@@ -72,11 +72,11 @@ sh scripts/train.sh -g 1 -d heritage -c semseg-sonata-heritage-ft -n ft \
 sh scripts/test.sh -g 1 -d heritage -n dec -w model_best
 
 # back in the repo: stitch tiles into one prediction per building
-python scripts/merge_tiles.py data/heritage/test ../Pointcept/exp/heritage/dec/result
+python methods/ptv3_sonata/merge_tiles.py data/heritage/test ../Pointcept/exp/heritage/dec/result
 #   -> ../Pointcept/exp/heritage/dec/result/merged/<scene>_pred.npy  (one label per prepared point)
 
 # meshes: put labels back on the faces -> coloured .ply with a per-face "label"
-python scripts/labels_to_mesh.py facade.obj data/heritage/meta/facade/face_index.npy \
+python tools/points_to_mesh.py facade.obj data/heritage/meta/facade/face_index.npy \
        ../Pointcept/exp/heritage/dec/result/merged/facade_pred.npy facade_segmented.ply
 ```
 Open the results in CloudCompare or MeshLab.
@@ -96,10 +96,10 @@ Open the results in CloudCompare or MeshLab.
 ### Files in this repo
 | Path | Purpose |
 |---|---|
-| `envs/setup_2080.sh` | Environment + weights + smoke test |
-| `pointcept_configs/heritage/semseg-sonata-heritage-{dec,ft}.py` | 2080-tuned Pointcept configs (no flash attention, fp16, batch 2) |
-| `scripts/prepare_pointcloud.py` | PLY/LAS/LAZ/TXT → Pointcept format (normals, tiling) |
-| `scripts/mesh_to_pointcloud.py` | Mesh → sampled points (+ texture colour, face index) |
-| `scripts/merge_tiles.py` | Tile predictions → one prediction per building |
-| `scripts/labels_to_mesh.py` | Point predictions → per-face mesh labels |
-| `scripts/gpu_smoke_test.py` | One training step on random data, reports peak VRAM |
+| `setup.sh` | Environment + weights + smoke test |
+| `configs/semseg-sonata-heritage-{dec,ft}.py` | 2080-tuned Pointcept configs (no flash attention, fp16, batch 2) |
+| `prepare_pointcloud.py` | PLY/LAS/LAZ/TXT → Pointcept format (normals, tiling) |
+| `mesh_to_pointcloud.py` | Mesh → sampled points (+ texture colour, face index) |
+| `merge_tiles.py` | Tile predictions → one prediction per building |
+| `../../tools/points_to_mesh.py` | Point predictions → per-face mesh labels |
+| `gpu_smoke_test.py` | One training step on random data, reports peak VRAM |
