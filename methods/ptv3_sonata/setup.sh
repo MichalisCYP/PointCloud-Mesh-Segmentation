@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-shot setup of Pointcept + Sonata for an NVIDIA RTX 2080 (Turing, sm_75, 8 GB).
 #
-#   bash methods/ptv3_sonata/setup.sh [install_dir]      (default: ../Pointcept next to this repo)
+#   bash methods/ptv3_sonata/setup.sh [install_dir]      (default: external/Pointcept in this repo)
 #
 # Needs: Linux (or WSL2), NVIDIA driver >= 550, conda/mamba, git, curl.
 # Creates conda env "pointcept-2080" (Python 3.10, PyTorch 2.5.0, CUDA 12.4),
@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 METHOD="$REPO/methods/ptv3_sonata"
-DEST="${1:-$REPO/../Pointcept}"
+DEST="${1:-$REPO/external/Pointcept}"
 POINTCEPT_COMMIT=1342eda30e96cbb5fadf5374ff8eb18f6de15c71   # tested config layout
 ENV=pointcept-2080
 export TORCH_CUDA_ARCH_LIST="7.5"   # RTX 20xx; add e.g. "7.5 8.6" to also build for an RTX 30xx

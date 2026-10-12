@@ -15,7 +15,7 @@ Survey and alternatives: [RESEARCH.md](RESEARCH.md).
 ```bash
 bash methods/ptv3_sonata/setup.sh            # creates conda env "pointcept-2080", clones Pointcept next to this repo
 conda activate pointcept-2080
-cd ../Pointcept
+cd external/Pointcept
 ```
 The script does the following:
 - Installs PyTorch 2.5 + CUDA 12.4 (supports the 2080) and **skips FlashAttention**, which doesn't support RTX 20xx.
@@ -50,7 +50,7 @@ python methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj  methods/ptv3_sonata
 - Normals are computed automatically when missing. Colour is strongly recommended; missing colour is filled with zeros.
 - Check `--txt-cols` against ArCH's actual column order before converting.
 
-## Step 3 — Train (in `../Pointcept`)
+## Step 3 — Train (in `external/Pointcept`)
 
 ```bash
 # A) Decoder probing: Sonata encoder frozen, fits comfortably in 8 GB. Start here.
@@ -68,11 +68,11 @@ sh scripts/train.sh -g 1 -d heritage -c semseg-sonata-heritage-ft -n ft \
 ## Step 4 — Predict
 
 ```bash
-# in ../Pointcept: runs on methods/ptv3_sonata/data/heritage/test, writes exp/heritage/dec/result/<tile>_pred.npy
+# in external/Pointcept: runs on methods/ptv3_sonata/data/heritage/test, writes exp/heritage/dec/result/<tile>_pred.npy
 sh scripts/test.sh -g 1 -d heritage -n dec -w model_best
 
 # back in the repo: stitch tiles into one prediction per building
-python methods/ptv3_sonata/merge_tiles.py methods/ptv3_sonata/data/heritage/test ../Pointcept/exp/heritage/dec/result
+python methods/ptv3_sonata/merge_tiles.py methods/ptv3_sonata/data/heritage/test external/Pointcept/exp/heritage/dec/result
 # copy the merged predictions next to the method: methods/ptv3_sonata/results/<run>/
 #   -> methods/ptv3_sonata/results/dec/<scene>_pred.npy  (one label per prepared point)
 

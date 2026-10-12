@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from segkit import UNDETERMINED, results_dir
+from segkit import REPO_ROOT, UNDETERMINED, results_dir
 from segkit.classes import load_classes
 from segkit.io import is_point_cloud, load_mesh, read_point_cloud, sample_mesh
 from segkit.labels import colors_for, fill_from_neighbours
@@ -30,6 +30,15 @@ from segkit.outputs import write_result
 from segkit.render import make_cameras, point_spacing, render, to_z_up
 
 METHOD = "sam3_multiview"
+
+
+def rel_to_repo(path):
+    """Repo-relative path when the input lives in the repo (e.g. data/raw/...), else absolute."""
+    p = Path(path).resolve()
+    try:
+        return p.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return str(p)
 
 
 # ----------------------------------------------------------------------------- SAM 3
@@ -174,7 +183,7 @@ def main():
     labels = fill_from_neighbours(xyz_all, labels, missing=UNSEEN)
 
     counts = write_result(out, xyz_all, labels, names, mesh=mesh, face_index=face_index, up=args.up,
-                          run_info={"method": METHOD, "input": str(src.resolve()), **vars(args),
+                          run_info={"method": METHOD, **vars(args), "input": rel_to_repo(src),
                                     "points": n_all, "views": len(cams),
                                     "unseen_fraction": float(np.mean(seen == 0)),
                                     "undetected_fraction": float(np.mean((seen > 0) & (best < args.min_score)))})

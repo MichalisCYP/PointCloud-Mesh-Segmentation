@@ -14,8 +14,8 @@ if not defined UV set "UV=uv"
 
 if not exist .venv "%UV%" venv .venv --python 3.12 || exit /b 1
 "%UV%" pip install --python .venv\Scripts\python.exe torch==2.10.0 torchvision --index-url https://download.pytorch.org/whl/cu126 || exit /b 1
-if not exist "%REPO%..\sam3" git clone https://github.com/facebookresearch/sam3.git "%REPO%..\sam3" || exit /b 1
-"%UV%" pip install --python .venv\Scripts\python.exe -e "%REPO%." -e "%REPO%..\sam3" "setuptools<81" einops ^
+if not exist "%REPO%external\sam3" git clone https://github.com/facebookresearch/sam3.git "%REPO%external\sam3" || exit /b 1
+"%UV%" pip install --python .venv\Scripts\python.exe -e "%REPO%." -e "%REPO%external\sam3" "setuptools<81" einops ^
   pycocotools psutil huggingface_hub pypdf "triton-windows<3.7" || exit /b 1
 
 echo.

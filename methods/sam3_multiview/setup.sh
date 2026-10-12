@@ -9,7 +9,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-SAM3_DIR="${SAM3_DIR:-$REPO/../sam3}"
+SAM3_DIR="${SAM3_DIR:-$REPO/external/sam3}"
 ENV=heritage-sam3
 CONDA=$(command -v mamba || command -v conda)
 
