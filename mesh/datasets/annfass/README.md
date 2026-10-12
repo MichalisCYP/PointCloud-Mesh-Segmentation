@@ -24,15 +24,23 @@ window frame/ornament/fanlight/bay → window; window shutters → shutters; tow
 flying buttress → buttress; pilaster → column; pilaster ornament → ornament;
 chimney, dormer, ground, ceiling, balcony, keystone → undetermined (ignored in evaluation).
 
-## Prepare and evaluate
+## Prepare, run, evaluate
+
+Whole test split in one go (runs the method on each building, then scores):
 
 ```bat
-.venv\Scripts\python.exe datasets\annfass\prepare.py                 :: 10 test buildings (--split all for 30)
+.venv\Scripts\python.exe tools\run_dataset.py --method sam3_multiview --dataset annfass --classes annfass -- --save-views
+```
+
+Step by step:
+
+```bat
+.venv\Scripts\python.exe mesh\datasets\annfass\prepare.py                 :: 10 test buildings (--split all for 30)
 :: -> data\ground_truth\annfass\<id>\<id>.glb, <id>_gt.ply, meta.json
 
-methods\sam3_multiview\segment.bat data\ground_truth\annfass\14_Stavros_tou_Misericou\14_Stavros_tou_Misericou.glb --classes annfass
+mesh\methods\sam3_multiview\segment.bat data\ground_truth\annfass\14_Stavros_tou_Misericou\14_Stavros_tou_Misericou.glb --classes annfass
 .venv\Scripts\python.exe tools\evaluate.py --classes annfass --pairs ^
-    methods\sam3_multiview\results\14_Stavros_tou_Misericou_annfass\mesh_labelled.ply ^
+    mesh\methods\sam3_multiview\results\14_Stavros_tou_Misericou_annfass\mesh_labelled.ply ^
     data\ground_truth\annfass\14_Stavros_tou_Misericou\14_Stavros_tou_Misericou_gt.ply
 ```
 

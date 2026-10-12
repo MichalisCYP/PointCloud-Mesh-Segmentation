@@ -2,9 +2,10 @@
 
 Whole test split of a prepared dataset (the usual way):
     python tools/evaluate.py --classes annfass --dataset annfass --method sam3_multiview
-    -> pairs methods/<method>/results/<building>_<classes>/mesh_labelled.ply
+    -> pairs <modality>/methods/<method>/results/<building>_<classes>/mesh_labelled.ply
        with data/ground_truth/<dataset>/<building>/<building>_gt.ply for every test building,
-       and writes methods/<method>/results/eval_<dataset>_<classes>.json
+       and writes <modality>/methods/<method>/results/eval_<dataset>_<classes>.json
+       (modality = where the dataset lives: mesh/datasets/ or pointcloud/datasets/)
 
 Explicit pairs:
     python tools/evaluate.py --classes annfass --pairs pred1.ply gt1.ply [pred2.ply gt2.ply ...]
@@ -21,7 +22,7 @@ import numpy as np
 import trimesh
 from plyfile import PlyData
 
-from segkit import REPO_ROOT, results_dir
+from segkit import REPO_ROOT, dataset_modality, results_dir
 from segkit.classes import class_names
 from segkit.metrics import ANNFASS_PAPER, score
 
@@ -36,7 +37,7 @@ def split_pairs(dataset, method, classes, split):
     pairs, missing = [], []
     for b in buildings:
         gt = gt_root / b / f"{b}_gt.ply"
-        pred = results_dir(method) / f"{b}_{classes}" / "mesh_labelled.ply"
+        pred = results_dir(method, dataset_modality(dataset)) / f"{b}_{classes}" / "mesh_labelled.ply"
         if gt.exists() and pred.exists():
             pairs.append((pred, gt))
         else:
@@ -62,7 +63,7 @@ def main():
         pairs, missing = split_pairs(args.dataset, args.method, cls_tag, args.split)
         if missing:
             print("skipped:", ", ".join(missing))
-        args.json = args.json or str(results_dir(args.method) / f"eval_{args.dataset}_{cls_tag}.json")
+        args.json = args.json or str(results_dir(args.method, dataset_modality(args.dataset)) / f"eval_{args.dataset}_{cls_tag}.json")
     else:
         assert args.pairs and len(args.pairs) % 2 == 0, "give pred/gt pairs, or --dataset/--method"
         pairs = list(zip(args.pairs[::2], args.pairs[1::2]))

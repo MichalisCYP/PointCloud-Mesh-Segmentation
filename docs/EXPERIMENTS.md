@@ -1,10 +1,10 @@
 # Experiment log
 
-One row per run worth keeping. Results live in `methods/<method>/results/<run>/` (git-ignored); `run.json` there has the exact options.
+One row per run worth keeping. Results live in `<mesh|pointcloud>/methods/<method>/results/<run>/` (git-ignored); `run.json` there has the exact options.
 
 ## Ground truth status
 
-No expert labels yet, so no accuracy numbers. Reference to beat (ANNFASS paper, Artopoulos et al. 2023, 16 classes, 10 test buildings, fine-tuned MID-FC): **accuracy 68.5, shape IoU 24.8, part IoU 28.0**. Evaluate with `tools/evaluate.py` once labelled meshes are available.
+ANNFASS ground truth prepared for the 10 test buildings (`mesh/datasets/annfass/`). Reference to beat (ANNFASS paper, Artopoulos et al. 2023, 16 classes, 10 test buildings, fine-tuned MID-FC): **accuracy 68.5, shape IoU 24.8, part IoU 28.0**.
 
 ## Runs
 
@@ -19,3 +19,13 @@ No expert labels yet, so no accuracy numbers. Reference to beat (ANNFASS paper, 
 - Mesh texture colours were dropped (glTF PBR material) → fixed before the mosque runs.
 - Points with no detection were assigned class 0 ("arch") → now undetermined. Mosque "arch" 297 K → 12 K points; Agios Savvas "arch" 52% → <0.1%.
 - Mesh sampling was unseeded, so `--relabel` mismatched points → seeded.
+
+## ANNFASS benchmark (mesh, 16 classes, paper protocol)
+
+| Date | Method | Buildings | Accuracy | Shape IoU | Part IoU | Notes |
+|---|---|---|---|---|---|---|
+| — | MID-FC fine-tuned (paper) | 10 test | 68.5 | 24.8 | 28.0 | reference |
+| 2026-10-12 | sam3_multiview, orbit 36 views | 02 + 14 | 57.9 | 37.8 | 30.5 | partial (2 of 10). |
+| 2026-10-12 | sam3_multiview, orbit 36 views | 14 only | 68.0 | 43.6 | 43.6 | not comparable yet (1 building). Column 0 IoU: experts label wall buttresses as column. 24% of points left undetermined count as errors. |
+
+Full 10-building run: started, paused after 02 and 14 (resume with `tools/run_dataset.py`, it skips finished buildings).

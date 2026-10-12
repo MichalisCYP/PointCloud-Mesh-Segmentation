@@ -81,7 +81,7 @@ These methods need **no labeled training data**. They lift 2D foundation models 
 | **Open3DIS** (CVPR'24) | Point cloud + posed RGB-D | Adds 2D-mask-guided proposals. The authors report about 1.5× OpenMask3D's AP on ScanNet200 | [paper](https://arxiv.org/abs/2312.10671) |
 | OpenIns3D, SAI3D, Segment3D | Variants | Variants of the same approach (some need no images) | GitHub |
 
-**SAM 3** ([github.com/facebookresearch/sam3](https://github.com/facebookresearch/sam3), Nov 2025) segments every instance of a text concept in an image. Rendering a scan from many views and voting SAM 3 masks back through a z-buffer gives open-vocabulary 3D segmentation with no training. This is the default pipeline here (`methods/sam3_multiview/`).
+**SAM 3** ([github.com/facebookresearch/sam3](https://github.com/facebookresearch/sam3), Nov 2025) segments every instance of a text concept in an image. Rendering a scan from many views and voting SAM 3 masks back through a z-buffer gives open-vocabulary 3D segmentation with no training. This is the default pipeline here (`segkit/methods/sam3_multiview.py`, run from `mesh/` or `pointcloud/`).
 
 **Caveat:** most open-vocabulary scene methods need **posed RGB(-D) images** alongside the point cloud. SAM2Point and Point-SAM work on points alone.
 

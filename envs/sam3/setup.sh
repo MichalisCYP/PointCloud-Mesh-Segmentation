@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Setup for the no-training pipeline (SAM 3 text prompts) on an NVIDIA GPU, e.g. RTX 2080 8 GB.
 #
-#   bash methods/sam3_multiview/setup.sh
+#   bash envs/sam3/setup.sh
 #
 # Needs: Linux or WSL2, NVIDIA driver >= 570 (CUDA 12.8 wheels), conda/mamba, git.
 # BEFORE running: request access to the SAM 3 weights at https://huggingface.co/facebook/sam3
@@ -39,4 +39,4 @@ print(f"peak VRAM {torch.cuda.max_memory_allocated() / 2**30:.2f} GB of "
 print("OK")
 PY
 echo
-echo "Done. Now run:  ./segment.sh <file or folder>"
+echo "Done. Now run: mesh/methods/sam3_multiview/segment.sh <mesh>  or  pointcloud/methods/sam3_multiview/segment.sh <scan>"

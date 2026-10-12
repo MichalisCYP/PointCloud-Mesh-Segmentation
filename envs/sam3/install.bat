@@ -1,6 +1,6 @@
 @echo off
 rem One-time Windows install: Python 3.12 venv in .venv with CUDA PyTorch, segkit and SAM 3
-rem (the sam3_multiview method). Other methods have their own setup in methods\<name>\.
+rem (used by mesh\ and pointcloud\ sam3_multiview, tools\ and the datasets). Other environments: envs\<name>\.
 rem Needs: NVIDIA GPU + driver, git, internet. Blender (optional) for FBX input.
 rem Before the first run: request access at https://huggingface.co/facebook/sam3, then log in
 rem with:  .venv\Scripts\hf.exe auth login
@@ -21,4 +21,4 @@ if not exist "%REPO%external\sam3" git clone https://github.com/facebookresearch
 echo.
 echo Installed. Next:
 echo   1. .venv\Scripts\hf.exe auth login      (once, after your SAM 3 access is approved)
-echo   2. methods\sam3_multiview\segment.bat ^<file or folder^>
+echo   2. mesh\methods\sam3_multiview\segment.bat ^<mesh^>   or   pointcloud\methods\sam3_multiview\segment.bat ^<scan^>

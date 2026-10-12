@@ -80,7 +80,7 @@ scheduler = dict(
 )
 param_dicts = [dict(keyword="block", lr=0.0002)]
 
-# ---- data: produced by methods/ptv3_sonata/prepare_pointcloud.py / mesh_to_pointcloud.py --
+# ---- data: produced by pointcloud/methods/ptv3_sonata/prepare_pointcloud.py / mesh_to_pointcloud.py --
 dataset_type = "DefaultDataset"
 data_root = "data/heritage"
 grid_size = 0.02

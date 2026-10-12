@@ -6,13 +6,15 @@ through the renderer's z-buffer. Meshes are sampled into points and the labels a
 voted back onto faces.
 
 Examples:
-    python methods/sam3_multiview/segment.py F:/data/church.e57 --classes annfass --zoom 1.8
-    python methods/sam3_multiview/segment.py facade.obj --up y          # Y-up mesh
-    python methods/sam3_multiview/segment.py nave.ply --views inside    # interior scan
-    python methods/sam3_multiview/segment.py church.las --render-only   # check framing, no SAM 3
-    python methods/sam3_multiview/segment.py church.las --relabel --min-score 0.1  # re-threshold saved scores
+    python pointcloud/methods/sam3_multiview/segment.py data/raw/church.e57 --classes annfass --zoom 1.8
+    python pointcloud/methods/sam3_multiview/segment.py nave.ply --views inside    # interior scan
+    python pointcloud/methods/sam3_multiview/segment.py church.las --render-only   # check framing, no SAM 3
+    python pointcloud/methods/sam3_multiview/segment.py church.las --relabel --min-score 0.1  # re-threshold
+    python mesh/methods/sam3_multiview/segment.py facade.obj --up y                # Y-up mesh
+    python -m segkit.methods.sam3_multiview <any input>                            # routed by input type
 
-Output: methods/sam3_multiview/results/<input name>_<classes>/ (see segkit/outputs.py), plus
+Output: <mesh|pointcloud>/methods/sam3_multiview/results/<input name>_<classes>/, chosen by the
+input type (see segkit/outputs.py), plus
     scores.npz   per-point mean class scores, for --relabel
     views/       renders and SAM 3 overlays (--save-views / --render-only)
 """
@@ -79,7 +81,7 @@ def _class_scores(processor, image, classes):
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", help="point cloud (.ply/.las/.laz/.e57/.txt) or mesh (.obj/.glb/.ply/.fbx)")
-    ap.add_argument("--out", default=None, help="output folder (default: methods/sam3_multiview/results/<name>_<classes>)")
+    ap.add_argument("--out", default=None, help="output folder (default: <mesh|pointcloud>/methods/sam3_multiview/results/<name>_<classes>)")
     ap.add_argument("--classes", default="arch", help="class list name in classes/ or a .json path")
     ap.add_argument("--views", choices=["orbit", "inside", "both"], default="orbit")
     ap.add_argument("--azimuths", type=int, default=12, help="camera directions per ring")
@@ -100,18 +102,22 @@ def parse_args():
     return ap.parse_args()
 
 
-def main():
+def main(modality=None):
+    """modality: the entry point's folder (mesh/pointcloud); None = decide from the input."""
     args = parse_args()
     classes = load_classes(args.classes)
     names = [c["name"] for c in classes]
     other = next((i for i, c in enumerate(classes) if not c["prompts"]), None)
     src = Path(args.input)
-    out = Path(args.out) if args.out else results_dir(METHOD) / f"{src.stem}_{Path(str(args.classes)).stem}"
+    data_kind = "pointcloud" if is_point_cloud(src) else "mesh"
+    if modality and modality != data_kind:
+        print(f"note: {src.name} is a {data_kind}; results go to {data_kind}/ (ran from {modality}/)")
+    out = Path(args.out) if args.out else results_dir(METHOD, data_kind) / f"{src.stem}_{Path(str(args.classes)).stem}"
     (out / "views").mkdir(parents=True, exist_ok=True)
 
     # ---- load: point cloud as is, mesh sampled into points (seeded, so --relabel lines up)
     mesh = face_index = None
-    if is_point_cloud(src):
+    if data_kind == "pointcloud":
         xyz_all, rgb_all, _, _ = read_point_cloud(src)
     else:
         mesh = load_mesh(src)
@@ -183,7 +189,7 @@ def main():
     labels = fill_from_neighbours(xyz_all, labels, missing=UNSEEN)
 
     counts = write_result(out, xyz_all, labels, names, mesh=mesh, face_index=face_index, up=args.up,
-                          run_info={"method": METHOD, **vars(args), "input": rel_to_repo(src),
+                          run_info={"method": METHOD, "modality": data_kind, **vars(args), "input": rel_to_repo(src),
                                     "points": n_all, "views": len(cams),
                                     "unseen_fraction": float(np.mean(seen == 0)),
                                     "undetected_fraction": float(np.mean((seen > 0) & (best < args.min_score)))})

@@ -1,6 +1,6 @@
 # outputs and method-prepared data (large, local)
-methods/*/results/
-methods/*/data/
+*/methods/*/results/
+*/methods/*/data/
 results/
 
 # inputs
@@ -8,11 +8,11 @@ data/*
 !data/README.md
 *.converted.glb
 
-# third-party checkouts (installed by the method setup scripts)
+# third-party checkouts (installed by envs/ setup scripts)
 external/
 
-# papers (copyright): keep locally only
-docs/papers/*.pdf
+# PDFs (papers are copyrighted; other documents may be private): local only
+docs/**/*.pdf
 
 # environments, caches
 .venv/

@@ -1,6 +1,6 @@
 """The standard result folder every method writes, so tools work on any method.
 
-methods/<method>/results/<run>/
+<mesh|pointcloud>/methods/<method>/results/<run>/
     labels.npy           int, one label per input point (meshes: per sampled point); -1 = undetermined
     points_labelled.ply  points coloured by class, with a "label" property
     mesh_labelled.ply    meshes only: per-face "label" + colour

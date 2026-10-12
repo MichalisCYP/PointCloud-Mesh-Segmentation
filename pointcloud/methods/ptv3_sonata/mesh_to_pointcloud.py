@@ -2,7 +2,7 @@
 point came from so predictions can be voted back onto the mesh.
 
 Example:
-    python methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj data/heritage/test --points 3000000 --tile 10
+    python pointcloud/methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj data/heritage/test --points 3000000 --tile 10
 
 Writes the scene like prepare_pointcloud.py and saves face_index.npy under
 data/heritage/meta/<name>/. A .ply mesh with a per-face integer "label"

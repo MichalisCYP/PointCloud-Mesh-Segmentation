@@ -1,6 +1,6 @@
 """High-resolution renders of any result folder (all points), with legend.
 
-    python tools/render_result.py methods/sam3_multiview/results/AgiosSavvas_annfass --size 2400 --views 4 --zoom 1.3
+    python tools/render_result.py pointcloud/methods/sam3_multiview/results/AgiosSavvas_annfass --size 2400 --views 4 --zoom 1.3
 
 Reads <result>/points_labelled.ply and classes.json; writes <result>/renders/view_XX.png
 (each with the legend) and <result>/overview.jpg (all views in a grid).

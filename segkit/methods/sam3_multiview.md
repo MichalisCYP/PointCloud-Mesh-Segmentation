@@ -1,5 +1,8 @@
 # Method: SAM 3 multi-view (zero-shot)
 
+Implementation: `segkit/methods/sam3_multiview.py`, shared by `mesh/methods/sam3_multiview/` and
+`pointcloud/methods/sam3_multiview/` (results go to the folder matching the input type).
+
 No training, no labelled data. Classes are text prompts (`classes/*.json`).
 
 1. Render the point cloud (or a mesh sampled into points) from virtual cameras: rings around the building (`--views orbit`) and/or from its centre (`--views inside`).
@@ -9,11 +12,12 @@ No training, no labelled data. Classes are text prompts (`classes/*.json`).
 
 ## Setup and run
 
-Windows: `methods\sam3_multiview\install.bat` (Linux: `methods/sam3_multiview/setup.sh`). Needs access to the gated weights at <https://huggingface.co/facebook/sam3> and `hf auth login`.
+Windows: `envs\sam3\install.bat` (Linux: `envs/sam3/setup.sh`). Needs access to the gated weights at <https://huggingface.co/facebook/sam3> and `hf auth login`.
 
 ```bat
-methods\sam3_multiview\segment.bat F:\data\church.e57 --classes annfass --zoom 1.8
-.venv\Scripts\python.exe methods\sam3_multiview\segment.py --help
+pointcloud\methods\sam3_multiview\segment.bat data\raw\church.e57 --classes annfass --zoom 1.8
+mesh\methods\sam3_multiview\segment.bat data\raw\building.fbx --classes annfass
+.venv\Scripts\python.exe -m segkit.methods.sam3_multiview --help
 ```
 
 | Option | Use |
@@ -26,7 +30,7 @@ methods\sam3_multiview\segment.bat F:\data\church.e57 --classes annfass --zoom 1
 | `--relabel --min-score 0.1` | recompute labels from the saved `scores.npz` in seconds |
 | `--threshold` | SAM 3 detection confidence (default 0.4) |
 
-Results: `methods/sam3_multiview/results/<input>_<classes>/` (format in `methods/README.md`). Extra outputs: `scores.npz` (per-point class scores, for `--relabel`), `views/` (renders and SAM 3 overlays with `--save-views`).
+Results: `<mesh|pointcloud>/methods/sam3_multiview/results/<input>_<classes>/` (format in `docs/ADDING_METHODS.md`). Extra outputs: `scores.npz` (per-point class scores, for `--relabel`), `views/` (renders and SAM 3 overlays with `--save-views`).
 
 ## Known limitations
 

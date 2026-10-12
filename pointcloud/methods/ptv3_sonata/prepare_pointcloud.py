@@ -2,13 +2,13 @@
 
 Examples:
     # labelled LAS scan, tiled for an 8 GB GPU
-    python methods/ptv3_sonata/prepare_pointcloud.py church.las data/heritage/train --label-field classification --tile 10
+    python pointcloud/methods/ptv3_sonata/prepare_pointcloud.py church.las data/heritage/train --label-field classification --tile 10
 
     # ArCH-style text file: x y z r g b label (column order given explicitly)
-    python methods/ptv3_sonata/prepare_pointcloud.py scene.txt data/heritage/train --txt-cols x,y,z,r,g,b,label --tile 10
+    python pointcloud/methods/ptv3_sonata/prepare_pointcloud.py scene.txt data/heritage/train --txt-cols x,y,z,r,g,b,label --tile 10
 
     # unlabelled scan to predict on
-    python methods/ptv3_sonata/prepare_pointcloud.py cloister.ply data/heritage/test --tile 10
+    python pointcloud/methods/ptv3_sonata/prepare_pointcloud.py cloister.ply data/heritage/test --tile 10
 
 The scene name is the input file stem. Big TLS scans: add --voxel 0.01 to thin
 them first (the model works at 2 cm anyway).

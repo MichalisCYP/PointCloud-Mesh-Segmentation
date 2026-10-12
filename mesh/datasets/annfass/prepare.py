@@ -1,8 +1,8 @@
 """Build ANNFASS ground truth for evaluation.
 
-    python datasets/annfass/prepare.py                 # the 10 test buildings
-    python datasets/annfass/prepare.py --split all     # all 30
-    python datasets/annfass/prepare.py --ids 14 25     # by number
+    python mesh/datasets/annfass/prepare.py                 # the 10 test buildings
+    python mesh/datasets/annfass/prepare.py --split all     # all 30
+    python mesh/datasets/annfass/prepare.py --ids 14 25     # by number
 
 For each building, picks the labelled FBX version in data/raw/annfass (binary FBX, preferring
 _F > _F01 > _01F/_02F > _B > others), and writes data/ground_truth/annfass/<id>/:
