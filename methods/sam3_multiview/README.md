@@ -9,10 +9,10 @@ No training, no labelled data. Classes are text prompts (`classes/*.json`).
 
 ## Setup and run
 
-Windows: `install.bat` at the repo root (Linux: `methods/sam3_multiview/setup.sh`). Needs access to the gated weights at <https://huggingface.co/facebook/sam3> and `hf auth login`.
+Windows: `methods\sam3_multiview\install.bat` (Linux: `methods/sam3_multiview/setup.sh`). Needs access to the gated weights at <https://huggingface.co/facebook/sam3> and `hf auth login`.
 
 ```bat
-segment.bat F:\data\church.e57 --classes annfass --zoom 1.8
+methods\sam3_multiview\segment.bat F:\data\church.e57 --classes annfass --zoom 1.8
 .venv\Scripts\python.exe methods\sam3_multiview\segment.py --help
 ```
 
@@ -26,7 +26,7 @@ segment.bat F:\data\church.e57 --classes annfass --zoom 1.8
 | `--relabel --min-score 0.1` | recompute labels from the saved `scores.npz` in seconds |
 | `--threshold` | SAM 3 detection confidence (default 0.4) |
 
-Extra outputs: `scores.npz` (per-point class scores, for `--relabel`), `views/` (renders and SAM 3 overlays with `--save-views`).
+Results: `methods/sam3_multiview/results/<input>_<classes>/` (format in `methods/README.md`). Extra outputs: `scores.npz` (per-point class scores, for `--relabel`), `views/` (renders and SAM 3 overlays with `--save-views`).
 
 ## Known limitations
 

@@ -48,8 +48,8 @@ fi
 
 # Link this repo's configs and data into Pointcept
 ln -sfn "$METHOD/configs" configs/heritage
-mkdir -p "$REPO/data/heritage"/{train,val,test}
-mkdir -p data && ln -sfn "$REPO/data/heritage" data/heritage
+mkdir -p "$METHOD/data/heritage"/{train,val,test}
+mkdir -p data && ln -sfn "$METHOD/data/heritage" data/heritage
 
 echo
 echo "== GPU smoke test =="

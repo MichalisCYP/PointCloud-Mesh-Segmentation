@@ -1,17 +1,30 @@
 # Methods
 
-Each segmentation approach lives in its own folder here, with its own README and setup.
-All methods share `segkit/` (I/O, rendering, colours, outputs, metrics) and write the
-**same result folder**, so the tools in `tools/` (evaluation, renders) work on any of them.
+Each segmentation approach is a self-contained folder: its code, setup, README, any
+method-specific data, and its own `results/`. All methods share `segkit/` (I/O, rendering,
+colours, result writing, metrics) and `classes/`, and write the **same result format**, so
+`tools/` (evaluation, renders) works on any of them.
 
 | Method | Type | Status |
 |---|---|---|
-| [`sam3_multiview/`](sam3_multiview/) | Zero-shot: SAM 3 text prompts on rendered views, voted onto 3D | Working; runs on point clouds and meshes |
+| [`sam3_multiview/`](sam3_multiview/) | Zero-shot: SAM 3 text prompts on rendered views, voted onto 3D | Working; point clouds and meshes |
 | [`ptv3_sonata/`](ptv3_sonata/) | Supervised: Point Transformer V3 fine-tuned from Sonata weights (Pointcept) | Set up, not run yet (needs labelled data) |
 
-## Result contract
+## Folder template
 
-A method run writes `results/<method>/<run>/` containing at least:
+```
+methods/<name>/
+  README.md        what it is, how to install and run, known limitations
+  install.bat / setup.sh   extra dependencies, if any
+  segment.bat / segment.sh entry point(s)
+  segment.py       the method (or whatever it needs)
+  data/            method-prepared inputs, if any (git-ignored)
+  results/<run>/   outputs (git-ignored)
+```
+
+## Result format
+
+Each run writes `methods/<name>/results/<run>/` with at least:
 
 | File | Content |
 |---|---|
@@ -22,12 +35,12 @@ A method run writes `results/<method>/<run>/` containing at least:
 | `preview.jpg`, `legend.png` | quick look |
 | `mesh_labelled.ply`, `mesh_labelled.glb` | meshes only: per-face labels / one object per class |
 
-The easy way to satisfy it is to end the method with
-`segkit.outputs.write_result(out_dir, xyz, labels, class_names, mesh=..., face_index=..., run_info=...)`.
+The easy way to produce it: end the method with
+`segkit.outputs.write_result(segkit.results_dir("<name>") / run, xyz, labels, class_names, mesh=..., face_index=..., run_info=...)`.
 
 ## Adding a method
 
-1. `methods/<name>/` with `segment.py` (or whatever entry point it needs), `README.md`, and `setup.*` if it needs extra dependencies.
+1. Copy the folder template above.
 2. Read inputs with `segkit.io` (`is_point_cloud`, `read_point_cloud`, `load_mesh`, `sample_mesh`) and classes with `segkit.classes.load_classes(name)`.
-3. Write outputs with `segkit.outputs.write_result` into `results/<name>/<run>/`.
-4. Compare with `tools/evaluate.py` and log the run in `docs/EXPERIMENTS.md`.
+3. Write results with `segkit.outputs.write_result` into `segkit.results_dir("<name>")`.
+4. Score with `tools/evaluate.py` and log the run in `docs/EXPERIMENTS.md`.

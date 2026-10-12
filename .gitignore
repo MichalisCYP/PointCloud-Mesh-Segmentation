@@ -1,7 +1,11 @@
-# inputs and outputs (large, local)
+# outputs and method-prepared data (large, local)
+methods/*/results/
+methods/*/data/
+results/
+
+# inputs
 data/*
 !data/README.md
-results/
 *.converted.glb
 
 # environments, caches, third-party checkouts

@@ -12,7 +12,7 @@ Examples:
     python methods/sam3_multiview/segment.py church.las --render-only   # check framing, no SAM 3
     python methods/sam3_multiview/segment.py church.las --relabel --min-score 0.1  # re-threshold saved scores
 
-Output: results/sam3_multiview/<input name>_<classes>/ (see segkit/outputs.py), plus
+Output: methods/sam3_multiview/results/<input name>_<classes>/ (see segkit/outputs.py), plus
     scores.npz   per-point mean class scores, for --relabel
     views/       renders and SAM 3 overlays (--save-views / --render-only)
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from segkit import RESULTS_DIR, UNDETERMINED
+from segkit import UNDETERMINED, results_dir
 from segkit.classes import load_classes
 from segkit.io import is_point_cloud, load_mesh, read_point_cloud, sample_mesh
 from segkit.labels import colors_for, fill_from_neighbours
@@ -70,7 +70,7 @@ def _class_scores(processor, image, classes):
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input", help="point cloud (.ply/.las/.laz/.e57/.txt) or mesh (.obj/.glb/.ply/.fbx)")
-    ap.add_argument("--out", default=None, help="output folder (default: results/sam3_multiview/<name>_<classes>)")
+    ap.add_argument("--out", default=None, help="output folder (default: methods/sam3_multiview/results/<name>_<classes>)")
     ap.add_argument("--classes", default="arch", help="class list name in classes/ or a .json path")
     ap.add_argument("--views", choices=["orbit", "inside", "both"], default="orbit")
     ap.add_argument("--azimuths", type=int, default=12, help="camera directions per ring")
@@ -97,7 +97,7 @@ def main():
     names = [c["name"] for c in classes]
     other = next((i for i, c in enumerate(classes) if not c["prompts"]), None)
     src = Path(args.input)
-    out = Path(args.out) if args.out else RESULTS_DIR / METHOD / f"{src.stem}_{Path(str(args.classes)).stem}"
+    out = Path(args.out) if args.out else results_dir(METHOD) / f"{src.stem}_{Path(str(args.classes)).stem}"
     (out / "views").mkdir(parents=True, exist_ok=True)
 
     # ---- load: point cloud as is, mesh sampled into points (seeded, so --relabel lines up)

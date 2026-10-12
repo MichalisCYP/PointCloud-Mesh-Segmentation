@@ -1,6 +1,6 @@
 """Score predicted mesh labels against ground truth (ANNFASS paper protocol).
 
-    python tools/evaluate.py --classes annfass --pairs results/<method>/<run>/mesh_labelled.ply gt/building.ply [...]
+    python tools/evaluate.py --classes annfass --pairs methods/<method>/results/<run>/mesh_labelled.ply gt/building.ply [...]
 
 Each .ply is a mesh with a per-face integer "label" (class order of the class list);
 ground-truth faces labelled -1 ("undetermined") are ignored. Like the paper, every

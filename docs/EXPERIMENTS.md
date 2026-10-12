@@ -1,6 +1,6 @@
 # Experiment log
 
-One row per run worth keeping. Results live in `results/<method>/<run>/` (git-ignored); `run.json` there has the exact options.
+One row per run worth keeping. Results live in `methods/<method>/results/<run>/` (git-ignored); `run.json` there has the exact options.
 
 ## Ground truth status
 

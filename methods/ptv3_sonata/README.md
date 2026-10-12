@@ -21,7 +21,7 @@ The script does the following:
 - Installs PyTorch 2.5 + CUDA 12.4 (supports the 2080) and **skips FlashAttention**, which doesn't support RTX 20xx.
 - Builds the CUDA ops for sm_75.
 - Downloads the Sonata weights.
-- Links `configs/heritage` and `data/heritage` from this repo.
+- Links `configs/heritage` and `methods/ptv3_sonata/data/heritage` from this repo.
 - Finishes with a **GPU smoke test** that should print `OK` and the peak VRAM.
 
 If the smoke test runs out of memory, retry it with `--points 50000`, then set the same number as `point_max` in the configs.
@@ -30,19 +30,19 @@ Requirements: Linux or WSL2, NVIDIA driver ≥ 550, conda.
 
 ## Step 2 — Prepare data
 
-Run from the **repo** folder (same env). Each command writes `data/heritage/<split>/`.
+Run from the **repo** folder (same env). Each command writes `methods/ptv3_sonata/data/heritage/<split>/`.
 
 ```bash
 # Labelled point clouds  -> train (most) and val (1–2 buildings you never train on)
-python methods/ptv3_sonata/prepare_pointcloud.py church.las   data/heritage/train --label-field classification --tile 10
-python methods/ptv3_sonata/prepare_pointcloud.py cloister.ply data/heritage/val   --label-field scalar_label  --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py church.las   methods/ptv3_sonata/data/heritage/train --label-field classification --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py cloister.ply methods/ptv3_sonata/data/heritage/val   --label-field scalar_label  --tile 10
 
 # ArCH benchmark scenes (download from archdataset.polito.it) -> train
-python methods/ptv3_sonata/prepare_pointcloud.py ArCH_scene.txt data/heritage/train --txt-cols x,y,z,r,g,b,label --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py ArCH_scene.txt methods/ptv3_sonata/data/heritage/train --txt-cols x,y,z,r,g,b,label --tile 10
 
 # Unlabelled point clouds and meshes to segment -> test
-python methods/ptv3_sonata/prepare_pointcloud.py chapel.laz  data/heritage/test --tile 10
-python methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj  data/heritage/test --points 3000000 --tile 10
+python methods/ptv3_sonata/prepare_pointcloud.py chapel.laz  methods/ptv3_sonata/data/heritage/test --tile 10
+python methods/ptv3_sonata/mesh_to_pointcloud.py facade.obj  methods/ptv3_sonata/data/heritage/test --points 3000000 --tile 10
 ```
 - **Labels must use the 10 ArCH class IDs (0–9).** Use `-1` for unlabelled points. Remap your IDs first if they differ.
 - `--tile 10` splits buildings into 10 m tiles (plus a 2 m context border) so they fit in 8 GB.
@@ -68,16 +68,17 @@ sh scripts/train.sh -g 1 -d heritage -c semseg-sonata-heritage-ft -n ft \
 ## Step 4 — Predict
 
 ```bash
-# in ../Pointcept: runs on data/heritage/test, writes exp/heritage/dec/result/<tile>_pred.npy
+# in ../Pointcept: runs on methods/ptv3_sonata/data/heritage/test, writes exp/heritage/dec/result/<tile>_pred.npy
 sh scripts/test.sh -g 1 -d heritage -n dec -w model_best
 
 # back in the repo: stitch tiles into one prediction per building
-python methods/ptv3_sonata/merge_tiles.py data/heritage/test ../Pointcept/exp/heritage/dec/result
-#   -> ../Pointcept/exp/heritage/dec/result/merged/<scene>_pred.npy  (one label per prepared point)
+python methods/ptv3_sonata/merge_tiles.py methods/ptv3_sonata/data/heritage/test ../Pointcept/exp/heritage/dec/result
+# copy the merged predictions next to the method: methods/ptv3_sonata/results/<run>/
+#   -> methods/ptv3_sonata/results/dec/<scene>_pred.npy  (one label per prepared point)
 
 # meshes: put labels back on the faces -> coloured .ply with a per-face "label"
-python tools/points_to_mesh.py facade.obj data/heritage/meta/facade/face_index.npy \
-       ../Pointcept/exp/heritage/dec/result/merged/facade_pred.npy facade_segmented.ply
+python tools/points_to_mesh.py facade.obj methods/ptv3_sonata/data/heritage/meta/facade/face_index.npy \
+       methods/ptv3_sonata/results/dec/facade_pred.npy facade_segmented.ply
 ```
 Open the results in CloudCompare or MeshLab.
 

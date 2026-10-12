@@ -5,7 +5,7 @@ rem Needs: NVIDIA GPU + driver, git, internet. Blender (optional) for FBX input.
 rem Before the first run: request access at https://huggingface.co/facebook/sam3, then log in
 rem with:  .venv\Scripts\hf.exe auth login
 setlocal
-set "REPO=%~dp0"
+set "REPO=%~dp0..\..\"
 cd /d "%REPO%"
 
 where uv >nul 2>nul || python -m pip install --user -q uv
@@ -21,4 +21,4 @@ if not exist "%REPO%..\sam3" git clone https://github.com/facebookresearch/sam3.
 echo.
 echo Installed. Next:
 echo   1. .venv\Scripts\hf.exe auth login      (once, after your SAM 3 access is approved)
-echo   2. segment.bat ^<file or folder^>
+echo   2. methods\sam3_multiview\segment.bat ^<file or folder^>

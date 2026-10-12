@@ -11,5 +11,10 @@ metrics   accuracy / part IoU / shape IoU (ANNFASS paper protocol)
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = REPO_ROOT / "results"
+METHODS_DIR = REPO_ROOT / "methods"
 UNDETERMINED = -1  # label for points/faces with no class
+
+
+def results_dir(method):
+    """methods/<method>/results/: every method keeps its runs next to its code."""
+    return METHODS_DIR / method / "results"

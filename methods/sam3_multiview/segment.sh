@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Segment point clouds and meshes. Usage:
-#   ./segment.sh my_scan.las            one file
-#   ./segment.sh my_folder/             every .ply .las .laz .e57 .txt .obj .glb .fbx in a folder
-# Results go to results/sam3_multiview/<name>_<classes>/
+#   methods/sam3_multiview/segment.sh my_scan.las            one file
+#   methods/sam3_multiview/segment.sh my_folder/             every .ply .las .laz .e57 .txt .obj .glb .fbx in a folder
+# Results go to methods/sam3_multiview/results/<name>_<classes>/
 # Extra options are passed through, e.g.  ./segment.sh facade.obj --up y
 set -euo pipefail
-REPO="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 CONDA=$(command -v mamba || command -v conda)
 IN="$1"; shift
 
@@ -13,7 +13,7 @@ run_one() {
   name=$(basename "${1%.*}")
   echo "=== $name ==="
   $CONDA run -n heritage-sam3 --no-capture-output \
-    python "$REPO/methods/sam3_multiview/segment.py" "$1" --save-views "${@:2}"
+    python "$HERE/segment.py" "$1" --save-views "${@:2}"
 }
 
 if [ -d "$IN" ]; then
@@ -23,4 +23,4 @@ if [ -d "$IN" ]; then
 else
   run_one "$IN" "$@"
 fi
-echo "Done. Results are in results/sam3_multiview/."
+echo "Done. Results are in methods/sam3_multiview/results/."
