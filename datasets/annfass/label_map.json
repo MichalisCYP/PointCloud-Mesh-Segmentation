@@ -1,0 +1,24 @@
+{
+  "_doc": "ANNFASS object-name labels -> classes/annfass.json (paper's 16 classes). Object names look like 'Column__Venetian_.003': the part before '__' (style) is the label; numeric suffixes are dropped and matching is case-insensitive. Rules are regexes tried in order against that label; first match wins. 'undetermined' = -1, ignored in evaluation as in the paper.",
+  "rules": [
+    ["^arch",                      "arch"],
+    ["^beam",                      "beams"],
+    ["^(flying_)?buttress",        "buttress"],
+    ["^(canopy|shelter)",          "canopy"],
+    ["^pilaster_orn",              "ornament"],
+    ["^(column|pilaster)",         "column"],
+    ["^(dome|vault)",              "dome"],
+    ["^door_keystone",             "undetermined"],
+    ["^door",                      "door"],
+    ["^floor",                     "floor"],
+    ["^(orn|onm)",                 "ornament"],
+    ["^railing",                   "railings"],
+    ["^roof",                      "roof"],
+    ["^(window_shutter|shutter|blind)", "shutters"],
+    ["^stair",                     "stairs"],
+    ["^(tower|minare|belfry|bell)", "tower"],
+    ["^wall",                      "wall"],
+    ["^window",                    "window"],
+    ["^(chimney|dormer|ground|ceiling|balcony|keystone|pediment|gable|pplane)", "undetermined"]
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "_doc": "ANNFASS structure split 'August' from 'ANNFASS Structure Split.xlsx' (sheet 'Split Filenames August'): 16 classes, 10 test buildings, matching Artopoulos et al. 2023 (J. Cultural Heritage 63), Table 3.",
+  "train": [
+    "01_Cathedral_of_Holy_Wisdom", "05_Augustinian_Hermits", "06_St_Catherine_Church", "07_Buyuk_Han",
+    "08_Bayraktar_Mosque", "09_Ayios_Michael_Tripiotis", "10_Axiothea_House", "12_Famagusta_gate",
+    "13_Kyrenia_Gate", "16_English_school", "17_The_club_of_the_British_Cavalry", "18_Faneromeni_Church",
+    "20_Pancyprian_Gymnasium_in_Nicosia", "21_The_Severios_Library", "22_Archaeological_Research_Unit_Building",
+    "24_Townhouses_in_Ayious_Omologites", "26_Townhouses_in_Strovolos_II", "27_Townhouses_in_Strovolos_III",
+    "28_Stavrou_Economou_Building", "29_Lefkaritis_Building"
+  ],
+  "test": [
+    "02_Panagia_Chrysaliniotissa", "03_Armenian_church", "04_Cathedral_of_Our_Lady_Hodegetria",
+    "11_Hadjigeorgakis_Kornesios_Mansion", "14_Stavros_tou_Misericou", "15_Paphos_Gate",
+    "19_Faneromeni_Parthenagogeio", "23_Cyprus_Archaeological_Museum_portico", "25_Townhouses_in_Strovolos_I",
+    "30_Nicolaou_Building"
+  ]
+}
