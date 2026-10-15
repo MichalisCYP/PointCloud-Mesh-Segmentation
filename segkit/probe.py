@@ -1,0 +1,147 @@
+"""Feature probes: per-point features from a frozen model + one small classifier trained on the
+labelled train buildings. Shared by the supervised methods so they differ only in the features.
+
+    run_probe("dinov3_probe", extract_fn, dataset="annfass", classes="annfass")
+
+extract_fn(mesh, xyz, rgb, normal) -> torch.Tensor (N, D) features for the N sampled points.
+
+Pass 1, train buildings: sample points, extract features, keep a random subset with labels.
+Then train an MLP (class-weighted cross-entropy). Pass 2, test buildings: extract features,
+predict, vote labels onto faces, write the standard result folder; finally score the split.
+"""
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+from plyfile import PlyData
+
+from segkit import REPO_ROOT, dataset_modality, method_dir, results_dir
+from segkit.classes import class_names
+from segkit.io import load_mesh, sample_mesh
+from segkit.outputs import write_result
+
+DEFAULTS = dict(points=300_000, train_points=40_000, hidden=256, epochs=30, lr=1e-3, batch=8192, seed=0)
+
+
+def gt_face_labels(path):
+    return np.asarray(PlyData.read(str(path))["face"].data["label"]).astype(np.int64)
+
+
+def building_sample(gt_root, building, n, seed):
+    mesh = load_mesh(gt_root / building / f"{building}.glb")
+    xyz, face_index, rgb = sample_mesh(mesh, n, seed=seed)
+    if rgb is None:
+        rgb = np.full((len(xyz), 3), 180, np.uint8)
+    normal = np.asarray(mesh.face_normals[face_index], np.float32)
+    label = gt_face_labels(gt_root / building / f"{building}_gt.ply")[face_index]
+    return mesh, xyz, face_index, rgb, normal, label
+
+
+class MLP(nn.Module):
+    def __init__(self, d_in, n_classes, hidden):
+        super().__init__()
+        self.norm = nn.LayerNorm(d_in)
+        self.net = nn.Sequential(nn.Linear(d_in, hidden), nn.GELU(), nn.Dropout(0.2), nn.Linear(hidden, n_classes))
+
+    def forward(self, x):
+        return self.net(self.norm(x))
+
+
+def train_classifier(feats, labels, n_classes, cfg, log):
+    dev = "cuda"
+    x = torch.as_tensor(feats, dtype=torch.float16)
+    y = torch.as_tensor(labels, dtype=torch.long)
+    freq = torch.bincount(y, minlength=n_classes).float()
+    w = torch.where(freq > 0, (freq.sum() / freq.clamp(min=1)) ** 0.5, torch.zeros_like(freq))  # sqrt inverse frequency
+    w = w / w[freq > 0].mean()
+    model = MLP(x.shape[1], n_classes, cfg["hidden"]).to(dev)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, cfg["epochs"])
+    loss_fn = nn.CrossEntropyLoss(weight=w.to(dev))
+    g = torch.Generator().manual_seed(cfg["seed"])
+    for ep in range(cfg["epochs"]):
+        perm = torch.randperm(len(x), generator=g)
+        total = 0.0
+        model.train()
+        for i in range(0, len(x), cfg["batch"]):
+            idx = perm[i:i + cfg["batch"]]
+            logits = model(x[idx].to(dev).float())
+            loss = loss_fn(logits, y[idx].to(dev))
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            total += loss.item() * len(idx)
+        sched.step()
+        if ep % 5 == 0 or ep == cfg["epochs"] - 1:
+            log(f"  epoch {ep + 1}/{cfg['epochs']}  loss {total / len(x):.3f}")
+    return model.eval()
+
+
+@torch.no_grad()
+def predict(model, feats):
+    out = []
+    for i in range(0, len(feats), 65536):
+        out.append(model(torch.as_tensor(feats[i:i + 65536]).cuda().float()).argmax(1).cpu())
+    return torch.cat(out).numpy()
+
+
+def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None, info=None):
+    cfg = {**DEFAULTS, **(cfg or {})}
+    modality = dataset_modality(dataset)
+    gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
+    split = json.loads((gt_root / "split.json").read_text())
+    names = class_names(classes)
+    work = method_dir(method, modality) / "data"
+    work.mkdir(parents=True, exist_ok=True)
+    log_path = results_dir(method, modality) / f"train_{dataset}_{classes}.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logf = open(log_path, "a", encoding="utf-8")
+
+    def log(msg):
+        print(msg, flush=True)
+        logf.write(msg + "\n")
+        logf.flush()
+
+    log(f"== {method} on {dataset} ({time.strftime('%Y-%m-%d %H:%M')}) cfg={cfg}")
+    rng = np.random.default_rng(cfg["seed"])
+
+    # ---- pass 1: features + labels of the train buildings (subset cached)
+    xs, ys = [], []
+    for i, b in enumerate(split["train"], 1):
+        cache = work / f"train_{b}.npz"
+        if not cache.exists():
+            t = time.time()
+            mesh, xyz, fi, rgb, normal, label = building_sample(gt_root, b, cfg["points"], cfg["seed"])
+            feats = extract_fn(mesh, xyz, rgb, normal)
+            keep = np.flatnonzero(label >= 0)
+            keep = rng.choice(keep, min(cfg["train_points"], len(keep)), replace=False)
+            np.savez(cache, x=feats[keep].cpu().numpy().astype(np.float16), y=label[keep])
+            log(f"[train {i}/{len(split['train'])}] {b}: {feats.shape[1]}-d features, {len(keep)} labelled points kept ({time.time() - t:.0f}s)")
+        z = np.load(cache)
+        xs.append(z["x"])
+        ys.append(z["y"])
+    x, y = np.concatenate(xs), np.concatenate(ys)
+    log(f"training on {len(x)} points, {x.shape[1]}-d, classes present: {sorted(set(names[c] for c in np.unique(y)))}")
+    model = train_classifier(x, y, len(names), cfg, log)
+    torch.save(model.state_dict(), work / f"classifier_{dataset}_{classes}.pt")
+
+    # ---- pass 2: predict the test buildings
+    for i, b in enumerate(split["test"], 1):
+        t = time.time()
+        mesh, xyz, fi, rgb, normal, label = building_sample(gt_root, b, cfg["points"], cfg["seed"])
+        feats = extract_fn(mesh, xyz, rgb, normal)
+        pred = predict(model, feats)
+        out = results_dir(method, modality) / f"{b}_{classes}"
+        write_result(out, xyz, pred, names, mesh=mesh, face_index=fi,
+                     run_info={"method": method, "modality": modality, "dataset": dataset, "classes": classes,
+                               "input": f"data/ground_truth/{dataset}/{b}/{b}.glb", **cfg, **(info or {})})
+        log(f"[test {i}/{len(split['test'])}] {b}: done ({time.time() - t:.0f}s)")
+    logf.close()
+
+    subprocess.run([sys.executable, "-W", "ignore", str(REPO_ROOT / "tools" / "evaluate.py"), "--classes", classes,
+                    "--dataset", dataset, "--method", method])
