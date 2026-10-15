@@ -1,0 +1,87 @@
+﻿.venv\Scripts\python.exe : [transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+At line:1 char:416
++ ... ARNING="1"; .venv\Scripts\python.exe -W ignore mesh\methods\dinov3_pr ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([transformers] ...dtype` instead!:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+W1015 21:35:36.467000 28272 Lib\site-packages\torch\distributed\elastic\multiprocessing\redirects.py:29] NOTE: 
+Redirects are currently not supported in Windows or MacOs.
+
+Loading weights:   0%|          | 0/439 [00:00<?, ?it/s]
+Loading weights:   7%|▋         | 30/439 [00:00<00:01, 264.69it/s]
+Loading weights:  13%|█▎        | 57/439 [00:00<00:01, 228.84it/s]
+Loading weights:  18%|█▊        | 81/439 [00:00<00:01, 230.61it/s]
+Loading weights:  24%|██▍       | 105/439 [00:00<00:01, 202.27it/s]
+Loading weights:  30%|██▉       | 130/439 [00:00<00:01, 211.98it/s]
+Loading weights:  35%|███▍      | 152/439 [00:00<00:01, 203.67it/s]
+Loading weights:  39%|███▉      | 173/439 [00:00<00:01, 204.83it/s]
+Loading weights:  44%|████▍     | 194/439 [00:00<00:01, 177.01it/s]
+Loading weights:  49%|████▊     | 214/439 [00:01<00:01, 181.60it/s]
+Loading weights:  54%|█████▎    | 235/439 [00:01<00:01, 181.46it/s]
+Loading weights:  59%|█████▊    | 257/439 [00:01<00:00, 191.87it/s]
+Loading weights:  63%|██████▎   | 277/439 [00:01<00:00, 186.53it/s]
+Loading weights:  67%|██████▋   | 296/439 [00:01<00:00, 187.21it/s]
+Loading weights:  72%|███████▏  | 316/439 [00:01<00:00, 190.51it/s]
+Loading weights:  77%|███████▋  | 336/439 [00:01<00:00, 190.16it/s]
+Loading weights:  81%|████████  | 356/439 [00:01<00:00, 163.88it/s]
+Loading weights:  85%|████████▌ | 374/439 [00:01<00:00, 164.45it/s]
+Loading weights:  89%|████████▉ | 391/439 [00:02<00:00, 164.72it/s]
+Loading weights:  93%|█████████▎| 408/439 [00:02<00:00, 163.18it/s]
+Loading weights:  98%|█████████▊| 429/439 [00:02<00:00, 172.58it/s]
+Loading weights: 100%|██████████| 439/439 [00:02<00:00, 190.34it/s]
+== dinov3_probe on annfass (2026-10-15 21:35) cfg={'points': 300000, 'train_points': 40000, 'hidden': 256, 'epochs': 30, 'lr': 0.001, 'batch': 8192, 'seed': 0}
+[train 1/20] 01_Cathedral_of_Holy_Wisdom: 1024-d features, 40000 labelled points kept (30s)
+[train 2/20] 05_Augustinian_Hermits: 1024-d features, 40000 labelled points kept (31s)
+[train 3/20] 06_St_Catherine_Church: 1024-d features, 40000 labelled points kept (32s)
+[train 4/20] 07_Buyuk_Han: 1024-d features, 40000 labelled points kept (42s)
+[train 5/20] 08_Bayraktar_Mosque: 1024-d features, 40000 labelled points kept (53s)
+[train 6/20] 09_Ayios_Michael_Tripiotis: 1024-d features, 40000 labelled points kept (55s)
+[train 7/20] 10_Axiothea_House: 1024-d features, 40000 labelled points kept (211s)
+[train 8/20] 12_Famagusta_gate: 1024-d features, 40000 labelled points kept (29s)
+[train 9/20] 13_Kyrenia_Gate: 1024-d features, 40000 labelled points kept (33s)
+[train 10/20] 16_English_school: 1024-d features, 40000 labelled points kept (72s)
+[train 11/20] 17_The_club_of_the_British_Cavalry: 1024-d features, 40000 labelled points kept (30s)
+[train 12/20] 18_Faneromeni_Church: 1024-d features, 40000 labelled points kept (118s)
+[train 13/20] 20_Pancyprian_Gymnasium_in_Nicosia: 1024-d features, 40000 labelled points kept (35s)
+[train 14/20] 21_The_Severios_Library: 1024-d features, 40000 labelled points kept (36s)
+[train 15/20] 22_Archaeological_Research_Unit_Building: 1024-d features, 40000 labelled points kept (572s)
+[train 16/20] 24_Townhouses_in_Ayious_Omologites: 1024-d features, 40000 labelled points kept (29s)
+[train 17/20] 26_Townhouses_in_Strovolos_II: 1024-d features, 40000 labelled points kept (45s)
+[train 18/20] 27_Townhouses_in_Strovolos_III: 1024-d features, 40000 labelled points kept (43s)
+[train 19/20] 28_Stavrou_Economou_Building: 1024-d features, 40000 labelled points kept (41s)
+[train 20/20] 29_Lefkaritis_Building: 1024-d features, 40000 labelled points kept (45s)
+training on 800000 points, 1024-d, classes present: ['arch', 'beams', 'buttress', 'canopy', 'column', 'dome', 'door', 'floor', 'ornament', 'railings', 'roof', 'shutters', 'stairs', 'tower', 'wall', 'window']
+  epoch 1/30  loss 0.947
+  epoch 6/30  loss 0.441
+  epoch 11/30  loss 0.373
+  epoch 16/30  loss 0.337
+  epoch 21/30  loss 0.315
+  epoch 26/30  loss 0.304
+  epoch 30/30  loss 0.301
+[test 1/10] 02_Panagia_Chrysaliniotissa: done (118s)
+[test 2/10] 03_Armenian_church: done (21s)
+[test 3/10] 04_Cathedral_of_Our_Lady_Hodegetria: done (67s)
+[test 4/10] 11_Hadjigeorgakis_Kornesios_Mansion: done (89s)
+[test 5/10] 14_Stavros_tou_Misericou: done (32s)
+[test 6/10] 15_Paphos_Gate: done (84s)
+[test 7/10] 19_Faneromeni_Parthenagogeio: done (299s)
+[test 8/10] 23_Cyprus_Archaeological_Museum_portico: done (73s)
+[test 9/10] 25_Townhouses_in_Strovolos_I: done (52s)
+[test 10/10] 30_Nicolaou_Building: done (114s)
+02_Panagia_Chrysaliniotissa_annfass              accuracy  53.4  shape IoU  31.0
+03_Armenian_church_annfass                       accuracy  70.9  shape IoU  42.2
+04_Cathedral_of_Our_Lady_Hodegetria_annfass      accuracy  62.9  shape IoU  36.8
+11_Hadjigeorgakis_Kornesios_Mansion_annfass      accuracy  53.4  shape IoU  14.5
+14_Stavros_tou_Misericou_annfass                 accuracy  59.0  shape IoU  33.7
+15_Paphos_Gate_annfass                           accuracy  75.2  shape IoU  23.7
+19_Faneromeni_Parthenagogeio_annfass             accuracy  63.7  shape IoU  38.9
+23_Cyprus_Archaeological_Museum_portico_annfass  accuracy  76.1  shape IoU  43.1
+25_Townhouses_in_Strovolos_I_annfass             accuracy  83.9  shape IoU  32.1
+30_Nicolaou_Building_annfass                     accuracy  38.3  shape IoU  11.2
+
+per-part IoU: {'arch': 19.5, 'beams': 3.9, 'buttress': 0.7, 'canopy': 0.0, 'column': 15.7, 'dome': 19.6, 'door': 20.1, 'floor': 19.3, 'ornament': 36.0, 'railings': 1.5, 'roof': 60.0, 'shutters': 9.1, 'stairs': 2.7, 'tower': 70.7, 'wall': 58.1, 'window': 34.9}
+
+10 buildings: accuracy 63.9 | shape IoU 30.7 | part IoU 23.2
+reference: MID-FC fine-tuned (Artopoulos et al. 2023), 10 test buildings: accuracy 68.5 | shape IoU 24.8 | part IoU 28.0
+saved F:\Michalis\PointCloud-Mesh-Segmentation\mesh\methods\dinov3_probe\results\eval_annfass_annfass.json
