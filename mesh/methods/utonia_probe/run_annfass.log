@@ -1,0 +1,16 @@
+﻿Loading checkpoint from HuggingFace: utonia ...
+Model params: 137.25M
+== utonia_probe on annfass (2026-10-15 22:25) cfg={'points': 80000, 'train_points': 40000, 'hidden': 256, 'epochs': 30, 'lr': 0.001, 'batch': 8192, 'seed': 0}
+.venv-utonia\Scripts\python.exe : W1015 22:26:02.922000 27376 Lib\site-packages\torch\fx\_symbolic_trace.py:53] 
+is_fx_tracing will return true for both fx.symbolic_trace and torch.export. Please use 
+is_fx_tracing_symbolic_tracing() for specifically fx.symbolic_trace or torch.compiler.is_compiling() for specifically 
+torch.export/compile.
+At line:1 char:416
++ ... ARNING="1"; .venv-utonia\Scripts\python.exe -W ignore mesh\methods\ut ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (W1015 22:26:02....export/compile.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[train 1/20] 01_Cathedral_of_Holy_Wisdom: 1224-d features, 40000 labelled points kept (13s)
+[train 2/20] 05_Augustinian_Hermits: 1224-d features, 40000 labelled points kept (3s)
+[train 3/20] 06_St_Catherine_Church: 1224-d features, 40000 labelled points kept (3s)
