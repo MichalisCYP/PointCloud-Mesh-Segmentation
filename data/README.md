@@ -4,8 +4,9 @@ Put input scans and meshes here (this folder's contents are git-ignored). Sugges
 
 ```
 data/
-  raw/            original files as received (.e57 .las .ply .fbx .obj ...)
-  ground_truth/   expert-labelled meshes/clouds for evaluation (per-face / per-point "label")
+  raw/            original files as received (.e57 .las .ply .fbx .obj ...); raw/annfass/, raw/ArCH/ for benchmarks
+  ground_truth/   prepared evaluation data per benchmark (built by <mesh|pointcloud>/datasets/<name>/prepare.py)
+  archives/       original downloads (zips)
 ```
 
 Files can also stay anywhere else; every script takes a path. Method-specific prepared data
