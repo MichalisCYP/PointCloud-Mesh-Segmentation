@@ -1,6 +1,8 @@
-# Methods landscape and evaluation plan
+# Methods landscape
 
-_Updated 2026-10-15. Status of each candidate in this repo; numbers in `docs/EXPERIMENTS.md`._
+_Updated 2026-10-15. Background survey of candidates. **The chosen scope and the plan are in
+[`PLAN.md`](PLAN.md)** (3 state-of-the-art semantic methods: SAM 3 multi-view, Utonia, DINOv3 + classifier);
+part segmenters and classic networks below are context, not planned work. Numbers: `EXPERIMENTS.md`._
 
 Goal: find the best method for semantic segmentation of heritage buildings into architectural
 elements, separately for **meshes** (benchmark: ANNFASS, 16 classes, paper split) and
