@@ -9,5 +9,5 @@ data/
 ```
 
 Files can also stay anywhere else; every script takes a path. Method-specific prepared data
-(e.g. Pointcept format) lives in `methods/<method>/data/` instead.
+(e.g. Pointcept format) lives in `<mesh|pointcloud>/methods/<method>/data/` instead.
 FBX inputs get a cached `<name>.converted.glb` written next to them (git-ignored).
