@@ -33,3 +33,12 @@ ANNFASS ground truth prepared for the 10 test buildings (`mesh/datasets/annfass/
 | 2026-10-12 | sam3_multiview, orbit 36 views | 14 only | 68.0 | 43.6 | 43.6 | not comparable yet (1 building). Column 0 IoU: experts label wall buttresses as column. 24% of points left undetermined count as errors. |
 
 Full 10-building run completed 2026-10-15.
+
+## ArCH benchmark (point cloud, 10 classes, official split: 15 train / 2 test scenes, all test points)
+
+| Date | Method | OA | mIoU | Per-class IoU (arch, column, moldings, floor, door_window, wall, stairs, vault, roof, other) | Notes |
+|---|---|---|---|---|---|
+| — | DSC-Net (2024, published) | — | 55.8 | — | reference; protocol may differ |
+| 2026-10-16 | **utonia_probe** (Utonia frozen, 200 K points/scene, MLP on 15 train scenes) | **81.1** | **56.5** | 35.1, 73.9, 17.6, 76.3, 37.2, 73.9, 65.7, 84.1, 86.0, 15.7 | best; ~1 min total run |
+| 2026-10-16 | dinov3_probe with DINOv2-L (36 orbit views, 300 K points/scene) | 57.6 | 26.2 | 5.9, 23.7, 16.1, 40.3, 8.9, 54.6, 21.5, 27.9, 60.1, 3.1 | orbit views miss interiors (vaults, floors) |
+| 2026-10-16 | sam3_multiview (zero-shot, `--views both`, classes/arch.json prompts) | 37.1 | 19.0 | 4.4, 25.1, 2.4, 0.9, 11.2, 35.6, 23.5, 1.6, 80.1, 5.2 | roofs excellent; vaults/floors/moldings nearly missed |
