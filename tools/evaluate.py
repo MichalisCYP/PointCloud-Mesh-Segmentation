@@ -24,21 +24,22 @@ from plyfile import PlyData
 
 from segkit import REPO_ROOT, dataset_modality, results_dir
 from segkit.classes import class_names
-from segkit.metrics import ANNFASS_PAPER, score
+from segkit.metrics import ANNFASS_PAPER, confusion, score
 
 
 def face_labels(path):
     return np.asarray(PlyData.read(str(path))["face"].data["label"]).astype(np.int64)
 
 
-def split_pairs(dataset, method, classes, split):
+def split_pairs(dataset, method, classes, split, tag=""):
     gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
-    buildings = json.loads((gt_root / "split.json").read_text())[split]
+    sp = json.loads((gt_root / "split.json").read_text())
+    buildings = sp["train"] + sp["test"] if split == "all" else sp[split]
     pairs, missing = [], []
     mesh = dataset_modality(dataset) == "mesh"
     for b in buildings:
         gt = gt_root / b / (f"{b}_gt.ply" if mesh else f"{b}.npz")
-        pred = results_dir(method, dataset_modality(dataset)) / f"{b}_{classes}" / ("mesh_labelled.ply" if mesh else "labels.npy")
+        pred = results_dir(method, dataset_modality(dataset)) / f"{b}_{classes}{tag}" / ("mesh_labelled.ply" if mesh else "labels.npy")
         if gt.exists() and pred.exists():
             pairs.append((pred, gt))
         else:
@@ -53,6 +54,7 @@ def main():
     ap.add_argument("--dataset", help="prepared dataset in data/ground_truth/ (e.g. annfass)")
     ap.add_argument("--method", help="method folder name (with --dataset)")
     ap.add_argument("--split", default="test")
+    ap.add_argument("--tag", default="", help="result-folder suffix, e.g. _cv")
     ap.add_argument("--points", type=int, default=100_000)
     ap.add_argument("--json", default=None, help="write the metrics to this file")
     args = ap.parse_args()
@@ -61,10 +63,10 @@ def main():
 
     if args.dataset:
         assert args.method, "--dataset needs --method"
-        pairs, missing = split_pairs(args.dataset, args.method, cls_tag, args.split)
+        pairs, missing = split_pairs(args.dataset, args.method, cls_tag, args.split, args.tag)
         if missing:
             print("skipped:", ", ".join(missing))
-        args.json = args.json or str(results_dir(args.method, dataset_modality(args.dataset)) / f"eval_{args.dataset}_{cls_tag}.json")
+        args.json = args.json or str(results_dir(args.method, dataset_modality(args.dataset)) / f"eval_{args.dataset}_{cls_tag}{args.tag}.json")
     else:
         assert args.pairs and len(args.pairs) % 2 == 0, "give pred/gt pairs, or --dataset/--method"
         pairs = list(zip(args.pairs[::2], args.pairs[1::2]))
@@ -84,6 +86,7 @@ def main():
         buildings.append((gt_f[fi], pred_f[fi]))
 
     m = score(buildings, names)
+    m["confusion"] = confusion(buildings, len(names)).tolist()  # rows: ground truth, cols: prediction (undetermined last)
     m["buildings"] = [str(Path(p).parent.name) for p, _ in pairs]
     for (pred_path, _), b in zip(pairs, m["per_building"]):
         print(f"{Path(pred_path).parent.name:48} accuracy {b['accuracy'] * 100:5.1f}  shape IoU {b['shape_iou'] * 100:5.1f}")

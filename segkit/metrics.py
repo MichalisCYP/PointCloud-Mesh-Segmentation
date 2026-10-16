@@ -36,6 +36,17 @@ def score(buildings, class_names):
     }
 
 
+def confusion(buildings, n_classes):
+    """Counts (n_classes, n_classes + 1): rows = ground truth, cols = prediction; last col = undetermined."""
+    cm = np.zeros((n_classes, n_classes + 1), np.int64)
+    for gt, pred in buildings:
+        keep = gt >= 0
+        g, p = gt[keep], pred[keep]
+        p = np.where(p < 0, n_classes, p)
+        cm += np.bincount(g * (n_classes + 1) + p, minlength=cm.size).reshape(cm.shape)
+    return cm
+
+
 # Reference numbers for comparison (fraction, not %)
 ANNFASS_PAPER = {"accuracy": 0.685, "shape_iou": 0.248, "part_iou": 0.280,
                  "method": "MID-FC fine-tuned (Artopoulos et al. 2023), 10 test buildings"}

@@ -105,6 +105,10 @@ def parse_args():
 def main(modality=None):
     """modality: the entry point's folder (mesh/pointcloud); None = decide from the input."""
     args = parse_args()
+    import time
+    t_start = time.time()
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
     classes = load_classes(args.classes)
     names = [c["name"] for c in classes]
     other = next((i for i, c in enumerate(classes) if not c["prompts"]), None)
@@ -192,7 +196,9 @@ def main(modality=None):
                           run_info={"method": METHOD, "modality": data_kind, **vars(args), "input": rel_to_repo(src),
                                     "points": n_all, "views": len(cams),
                                     "unseen_fraction": float(np.mean(seen == 0)),
-                                    "undetected_fraction": float(np.mean((seen > 0) & (best < args.min_score)))})
+                                    "undetected_fraction": float(np.mean((seen > 0) & (best < args.min_score))),
+                                    "seconds": round(time.time() - t_start, 1),
+                                    "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if torch.cuda.is_available() else None})
     print("class counts:", counts)
     print(f"done -> {out}")
 

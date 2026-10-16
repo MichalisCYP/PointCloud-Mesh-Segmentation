@@ -77,10 +77,11 @@ def main(dataset="annfass", classes="annfass"):
     ap.add_argument("--dataset", default=dataset)
     ap.add_argument("--classes", default=classes)
     ap.add_argument("--backbone", choices=list(BACKBONES), default="dinov3")
+    ap.add_argument("--cv", action="store_true", help="cross-validation folds instead of the official split")
     args = ap.parse_args()
     lifter = DinoLifter(args.backbone)
     run_probe("dinov3_probe", lifter, args.dataset, args.classes,
-              info={"backbone": lifter.name, "views": 36, "render_size": 1008})
+              info={"backbone": lifter.name, "views": 36, "render_size": 1008}, cv=args.cv)
 
 
 if __name__ == "__main__":

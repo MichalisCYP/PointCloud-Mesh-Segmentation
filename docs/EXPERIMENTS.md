@@ -26,6 +26,7 @@ ANNFASS ground truth prepared for the 10 test buildings (`mesh/datasets/annfass/
 |---|---|---|---|---|---|---|
 | — | MID-FC fine-tuned (paper) | 10 test | 68.5 | 24.8 | 28.0 | reference |
 | 2026-10-15 | **sam3_multiview** (SAM 3, zero-shot), orbit 36 views | **10 test** | **55.2** | **26.7** | **22.2** | per-part: dome 58.8, tower 58.1, wall 50.7, roof 50.3, stairs 39.6, floor 24.9, window 23.6, arch 16.5, column 10.3, door 9.6, shutters 6.8, railings 6.3, ornament 0.2, beams/buttress/canopy 0. Weakest building: 30 Nicolaou (21.5% acc, mostly undetermined). |
+| 2026-10-16 | **M4 fusion_probe** (DINOv2-L + Utonia features on the same 120 K points per building, one MLP) | **10 test** | **70.7** | **37.5** | **28.8** | **Best; beats the paper on all three metrics.** |
 | 2026-10-15 | **M2 utonia_probe** (Utonia, frozen, fp16): 80 K points per building (xyz, texture colour, face normal; buildings rescaled to a 30-unit diagonal), MLP trained on 20 train buildings (40 K points each) | **10 test** | **68.2** | **30.7** | **22.9** | Per class IoU: floor 77.0, roof 62.7, wall 62.3, door 32.1, window 27.5, dome 25.0, railings 20.8, arch 20.1, tower 10.3, column 9.3, stairs 9.0, beams 5.0, shutters 3.9, ornament 0.6, buttress/canopy 0. Best accuracy of the three, near the paper; strong on large geometric classes, weak on towers/ornament that appearance methods get. |
 | 2026-10-15 | **M3 dinov3_probe with DINOv2-L** (DINOv3 access pending): 36 orbit views at 1008 px, patch features lifted to 300 K points, MLP trained on 20 train buildings (40 K points each) | **10 test** | **63.9** | **30.7** | **23.2** | Per class IoU: tower 70.7, roof 60.0, wall 58.1, ornament 36.0, window 34.9, door 20.1, dome 19.6, arch 19.5, floor 19.3, column 15.7, shutters 9.1, beams 3.9, stairs 2.7, railings 1.5, buttress 0.7, canopy 0. Learns expert conventions (ornament, door, window) but loses rare classes (dome, stairs) that M1 gets by name. |
 | 2026-10-15 | **M1 sam3_multiview** (zero-shot), orbit 36 views, threshold 0.4, min-score 0.05 | **10 test** | **55.2** | **26.7** | **22.2** | Per class IoU: dome 58.8, tower 58.1, wall 50.7, roof 50.3, stairs 39.6, floor 24.9, window 23.6, arch 16.5, column 10.3, door 9.6, shutters 6.8, railings 6.3, ornament 0.2, beams/buttress/canopy 0. Per building acc: 15 Paphos Gate 72.8, 23 portico 71.1, 14 Stavros 68.0, 04 Hodegetria 63.0, 19 Parthenagogeio 59.5, 03 Armenian 52.9, 02 Panagia 47.9, 11 Hadjigeorgakis 47.7, 25 Strovolos I 46.3, 30 Nicolaou 21.5. Undetermined points count as errors. |
@@ -39,6 +40,7 @@ Full 10-building run completed 2026-10-15.
 | Date | Method | OA | mIoU | Per-class IoU (arch, column, moldings, floor, door_window, wall, stairs, vault, roof, other) | Notes |
 |---|---|---|---|---|---|
 | — | DSC-Net (2024, published) | — | 55.8 | — | reference; protocol may differ |
+| 2026-10-16 | fusion_probe (DINOv2-L + Utonia, 200 K points/scene) | 81.5 | 53.9 | 33.3, 64.5, 22.1, 75.0, 30.0, 75.2, 56.5, 83.6, 87.4, 11.0 | no gain over Utonia on point clouds |
 | 2026-10-16 | **utonia_probe** (Utonia frozen, 200 K points/scene, MLP on 15 train scenes) | **81.1** | **56.5** | 35.1, 73.9, 17.6, 76.3, 37.2, 73.9, 65.7, 84.1, 86.0, 15.7 | best; ~1 min total run |
 | 2026-10-16 | dinov3_probe with DINOv2-L (36 orbit views, 300 K points/scene) | 57.6 | 26.2 | 5.9, 23.7, 16.1, 40.3, 8.9, 54.6, 21.5, 27.9, 60.1, 3.1 | orbit views miss interiors (vaults, floors) |
 | 2026-10-16 | sam3_multiview (zero-shot, `--views both`, classes/arch.json prompts) | 37.1 | 19.0 | 4.4, 25.1, 2.4, 0.9, 11.2, 35.6, 23.5, 1.6, 80.1, 5.2 | roofs excellent; vaults/floors/moldings nearly missed |
@@ -51,3 +53,15 @@ Ground truth | SAM 3 | DINO | Utonia, same points, cameras and colours, two oppo
 - Point clouds (ArCH): `docs/figures/arch/<scene>.jpg` (2), legend `docs/figures/arch/legend.png`
 
 What they show: Utonia follows the ground truth most closely on both modalities; SAM 3 is best on iconic visual elements (domes, minarets, roofs) but leaves large undetermined areas on some buildings (30 Nicolaou) and misses interior vaults on ArCH; DINO confuses roofs with walls/vaults; all three miss elements whose label is a convention rather than an appearance (ANNFASS buttresses labelled as column).
+
+## ArCH 5-fold cross-validation (all 17 scenes, folds grouped by site: `pointcloud/datasets/arch/cv_folds.json`)
+
+| Date | Method | OA | mIoU | Notes |
+|---|---|---|---|---|
+| 2026-10-16 | utonia_probe | 76.1 | 51.9 | best |
+| 2026-10-16 | fusion_probe | 75.8 | 51.4 | tie with Utonia |
+| 2026-10-16 | dinov3_probe (DINOv2-L) | 50.4 | 21.9 | |
+| 2026-10-16 | sam3_multiview | — | — | running (no training; all 17 scenes) |
+
+Confusion matrices for all official runs are stored in the eval JSON files and plotted in the notebooks.
+SAM 3 rerun check (building 14, NumPy 2 vs 1 environment): 91.9% of point labels identical (GPU nondeterminism on borderline points), score unchanged (67.9 vs 68.0 accuracy).

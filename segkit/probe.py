@@ -116,7 +116,9 @@ def predict(model, feats):
     return torch.cat(out).numpy()
 
 
-def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None, info=None):
+def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None, info=None, cv=False):
+    """Official split (train -> test), or with cv=True the dataset's cross-validation folds
+    (<modality>/datasets/<dataset>/cv_folds.json): one classifier per fold, results tagged _cv."""
     cfg = {**DEFAULTS, **(cfg or {})}
     modality = dataset_modality(dataset)
     gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
@@ -124,7 +126,8 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
     names = class_names(classes)
     work = method_dir(method, modality) / "data"
     work.mkdir(parents=True, exist_ok=True)
-    log_path = results_dir(method, modality) / f"train_{dataset}_{classes}.log"
+    tag = "_cv" if cv else ""
+    log_path = results_dir(method, modality) / f"train_{dataset}_{classes}{tag}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logf = open(log_path, "a", encoding="utf-8")
 
@@ -133,44 +136,67 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
         logf.write(msg + "\n")
         logf.flush()
 
-    log(f"== {method} on {dataset} ({time.strftime('%Y-%m-%d %H:%M')}) cfg={cfg}")
-    rng = np.random.default_rng(cfg["seed"])
+    if cv:
+        folds_file = REPO_ROOT / modality / "datasets" / dataset / "cv_folds.json"
+        everything = split["train"] + split["test"]
+        folds = [(f["name"], [b for b in everything if b not in f["test"]], f["test"])
+                 for f in json.loads(folds_file.read_text())["folds"]]
+    else:
+        folds = [("official", split["train"], split["test"])]
+    log(f"== {method} on {dataset}{tag} ({time.strftime('%Y-%m-%d %H:%M')}) cfg={cfg}")
+    torch.cuda.reset_peak_memory_stats()
+    t_all, extract_times = time.time(), []
 
-    # ---- pass 1: features + labels of the train buildings (subset cached)
-    xs, ys = [], []
-    for i, b in enumerate(split["train"], 1):
+    def train_features(b):
+        """Cached labelled subset of an item's features (same points whichever fold uses it)."""
         cache = work / f"train_{b}.npz"
         if not cache.exists():
             t = time.time()
             it = load_item(gt_root, b, modality, cfg["points"], cfg["seed"])
             feats, label = extract_fn(it["mesh"], it["xyz"], it["rgb"], it["normal"]), it["label"]
+            extract_times.append(time.time() - t)
             keep = np.flatnonzero(label >= 0)
-            keep = rng.choice(keep, min(cfg["train_points"], len(keep)), replace=False)
+            keep = np.random.default_rng(cfg["seed"]).choice(keep, min(cfg["train_points"], len(keep)), replace=False)
             np.savez(cache, x=feats[keep].cpu().numpy().astype(np.float16), y=label[keep])
-            log(f"[train {i}/{len(split['train'])}] {b}: {feats.shape[1]}-d features, {len(keep)} labelled points kept ({time.time() - t:.0f}s)")
+            log(f"[features] {b}: {feats.shape[1]}-d, {len(keep)} labelled points kept ({time.time() - t:.0f}s)")
         z = np.load(cache)
-        xs.append(z["x"])
-        ys.append(z["y"])
-    x, y = np.concatenate(xs), np.concatenate(ys)
-    log(f"training on {len(x)} points, {x.shape[1]}-d, classes present: {sorted(set(names[c] for c in np.unique(y)))}")
-    model = train_classifier(x, y, len(names), cfg, log)
-    torch.save(model.state_dict(), work / f"classifier_{dataset}_{classes}.pt")
+        return z["x"], z["y"]
 
-    # ---- pass 2: predict the test buildings
-    for i, b in enumerate(split["test"], 1):
-        t = time.time()
-        it = load_item(gt_root, b, modality, cfg["points"], cfg["seed"])
-        pred = predict(model, extract_fn(it["mesh"], it["xyz"], it["rgb"], it["normal"]))
-        xyz, mesh, fi = it["xyz"], it["mesh"], it["face_index"]
-        if modality == "pointcloud":  # spread subset predictions to every point of the scan
-            _, nn_ = cKDTree(it["xyz"]).query(it["full"], workers=-1)
-            pred, xyz = pred[nn_], it["full"]
-        out = results_dir(method, modality) / f"{b}_{classes}"
-        write_result(out, xyz, pred, names, mesh=mesh, face_index=fi,
-                     run_info={"method": method, "modality": modality, "dataset": dataset, "classes": classes,
-                               "input": f"data/ground_truth/{dataset}/{b}/{b}.{'glb' if modality == 'mesh' else 'npz'}", **cfg, **(info or {})})
-        log(f"[test {i}/{len(split['test'])}] {b}: done ({time.time() - t:.0f}s)")
+    for fold_name, train, test in folds:
+        if cv:
+            log(f"-- fold '{fold_name}': train {len(train)}, test {len(test)}")
+        xs, ys = zip(*(train_features(b) for b in train))
+        x, y = np.concatenate(xs), np.concatenate(ys)
+        log(f"training on {len(x)} points, {x.shape[1]}-d, classes present: {sorted(set(names[c] for c in np.unique(y)))}")
+        model = train_classifier(x, y, len(names), cfg, log)
+        if not cv:
+            torch.save(model.state_dict(), work / f"classifier_{dataset}_{classes}.pt")
+
+        for i, b in enumerate(test, 1):
+            t = time.time()
+            it = load_item(gt_root, b, modality, cfg["points"], cfg["seed"])
+            t_ex = time.time()
+            pred = predict(model, extract_fn(it["mesh"], it["xyz"], it["rgb"], it["normal"]))
+            extract_times.append(time.time() - t_ex)
+            xyz, mesh, fi = it["xyz"], it["mesh"], it["face_index"]
+            if modality == "pointcloud":  # spread subset predictions to every point of the scan
+                _, nn_ = cKDTree(it["xyz"]).query(it["full"], workers=-1)
+                pred, xyz = pred[nn_], it["full"]
+            out = results_dir(method, modality) / f"{b}_{classes}{tag}"
+            write_result(out, xyz, pred, names, mesh=mesh, face_index=fi,
+                         run_info={"method": method, "modality": modality, "dataset": dataset, "classes": classes,
+                                   "fold": fold_name, "seconds": round(time.time() - t, 1),
+                                   "input": f"data/ground_truth/{dataset}/{b}/{b}.{'glb' if modality == 'mesh' else 'npz'}",
+                                   **cfg, **(info or {})})
+            log(f"[test {i}/{len(test)}] {b}: done ({time.time() - t:.0f}s)")
+
+    resources = {"method": method, "dataset": dataset + tag, "total_minutes": round((time.time() - t_all) / 60, 1),
+                 "feature_seconds_per_item": round(float(np.mean(extract_times)), 1) if extract_times else None,
+                 "items_extracted": len(extract_times),
+                 "peak_vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2), "points_per_item": cfg["points"]}
+    (results_dir(method, modality) / f"resources_{dataset}_{classes}{tag}.json").write_text(json.dumps(resources, indent=1))
+    log(f"resources: {resources}")
     logf.close()
 
     subprocess.run([sys.executable, "-W", "ignore", str(REPO_ROOT / "tools" / "evaluate.py"), "--classes", classes,
-                    "--dataset", dataset, "--method", method])
+                    "--dataset", dataset, "--method", method, "--split", "all" if cv else "test", "--tag", tag])

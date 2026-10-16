@@ -34,12 +34,11 @@ pd.set_option("display.precision", 1)
 OTHER_METHODS = """
 ## Other methods we could test
 
-Ordered by how much we expect them to add. "Effort" assumes the current repo (shared renderer,
+Ordered by how much we expect them to add. (The DINO + Utonia **fusion** suggested earlier is now included above as a fourth method.) "Effort" assumes the current repo (shared renderer,
 classifier, scoring and runners already exist).
 
 | Method | Type | Why | Effort |
 |---|---|---|---|
-| **Fusion: DINO + Utonia features** (concatenate, same classifier) | supervised | the two are complementary: appearance (towers, domes, ornament) vs geometry (floors, roofs, walls) | minutes: both feature sets are already extracted |
 | **SAM 3 multi-view, improved**: fill undetermined points, vote per face/region, per-class prompts | zero-shot | undetermined points count as errors; speckle at boundaries | ~1 day |
 | **DINOv3** instead of DINOv2 (same probe) | supervised | newer backbone; access request pending on Hugging Face | rerun only |
 | **Utonia / PTv3 fully fine-tuned** (Pointcept) | supervised | the probe keeps the encoder frozen; full fine-tuning usually adds several points | hours of GPU per run |
@@ -95,10 +94,13 @@ summary
 """), md("""
 **Reading the table**
 
-- **Utonia + classifier** has the best accuracy, essentially level with the paper. It is a frozen,
-  publicly available encoder plus a small classifier trained on the same 20 buildings.
+- **Fusion (DINO + Utonia features, one classifier) is the best method and beats the paper on all three
+  metrics:** 70.7 accuracy, 37.5 shape IoU, 28.8 part IoU (paper: 68.5 / 24.8 / 28.0). Appearance and geometry are
+  complementary on textured meshes.
+- **Utonia + classifier alone** is level with the paper on accuracy. It is a frozen, publicly available encoder plus
+  a small classifier trained on the same 20 buildings.
 - **All three methods beat the paper on shape IoU**, i.e. they do better per building on average.
-- **Part IoU stays below the paper for all three.** Rare, convention-defined classes (buttress,
+- **Part IoU stays below the paper for the three single-feature methods.** Rare, convention-defined classes (buttress,
   canopy, beams, ornament, railings) score near zero, and part IoU weighs them as much as walls.
 - **SAM 3 needs no training at all** and still reaches 55% accuracy. It is the option when no
   labelled data exist.
@@ -158,6 +160,10 @@ No training data is used.
 3. A small MLP (`segkit/probe.py`: LayerNorm → 256 → 16 classes, class-weighted loss, 30 epochs) is trained on
    40 K labelled points from each of the 20 training buildings.
 
+### M4 · Fusion: DINO + Utonia (supervised) · `segkit/methods/fusion_probe.py`
+Both feature sets computed on the **same** 120 K points per building (1,024 + 1,224 dimensions), concatenated, same classifier.
+Motivated by the per-class results: DINO is strong on towers/domes/ornament, Utonia on floors/roofs/walls.
+
 ### M2 · Utonia features + classifier (supervised, geometry + colour) · `segkit/methods/utonia_probe.py` + `segkit/probe.py`
 1. Feed 80 K points per building (position, texture colour, face normal; each building rescaled to a fixed size,
    because ANNFASS meshes come in inconsistent units) to the frozen **Utonia** encoder (Pointcept, ICML 2026,
@@ -207,6 +213,26 @@ pb
 - **Complex modern facades (Nicolaou) are hardest.** There SAM 3 leaves most points undetermined, which counts
   as wrong.
 """), md("""
+### Confusion matrices
+
+Which classes get mistaken for which (rows = ground truth, columns = prediction, last column = undetermined).
+This explains the near-zero classes better than IoU alone, e.g. whether buttresses become wall or column.
+"""), code("""
+fig = R.confusion_heatmaps(evals, names, "ANNFASS test set")
+"""), md("""
+- **Rare classes are mostly predicted as their large neighbours:** buttress, beams and canopy go to wall or roof.
+  That is a context/convention problem more than a recognition one.
+- **SAM 3's last column (undetermined) is large** for several classes: points it saw but could not name.
+  The supervised methods always predict a class.
+"""), md("""
+### Runtime and GPU memory
+
+Measured on the Quadro RTX 6000 (24 GB, Turing; no FlashAttention). Probe rows come from the runs' resource logs.
+SAM 3's mesh row is one building measured while the GPU was shared, so it is slower than when run alone (about
+5 min per building in the full benchmark).
+"""), code("""
+R.resources_table(DATASET, CLASSES)
+"""), md("""
 ## 5. Qualitative results
 
 For each test building, rendered from two opposite viewpoints: **ground truth | SAM 3 | DINO | Utonia**, with the
@@ -244,6 +270,7 @@ display(Image(filename=str(p), width=900)) if p.exists() else print("no preview 
 | `torch_scatter` wheel incompatible with PyTorch 2.10 on Windows | Utonia would not import | PyTorch-native shim |
 | Blender 5.1 crash on building 25 | ground truth missing | automatic fallback to Blender 4.2 |
 | GLB face order may differ from Blender's | prediction/ground-truth misalignment | labels matched by triangle centroid |
+| Run-to-run nondeterminism (SAM 3, bf16 on GPU) | a rerun of building 14 changed 8% of point labels (borderline points) | score unchanged: 67.9 vs 68.0 accuracy |
 """), md(OTHER_METHODS), md("""
 ## 9. Limitations and next steps
 
@@ -256,7 +283,15 @@ display(Image(filename=str(p), width=900)) if p.exists() else print("no preview 
 - **Label conventions.** Part IoU is dominated by rare classes whose definitions are conventions; a per-class
   analysis matters more than one average.
 
-**Most promising next step:** fuse DINO and Utonia features, since their per-class strengths are complementary.
+**Most promising next steps:** fine-tune the fused model end to end, and try DINOv3 in the fusion once access is granted.
+"""), md("""
+## Reproducibility: environment
+
+Two Python environments: `.venv` (SAM 3, DINO, tools) and `.venv-utonia` (Utonia, fusion; spconv). Package
+versions, GPU/driver, third-party commits and the exact Hugging Face checkpoint snapshots are recorded by
+`tools/env_report.py` in `docs/environment/`.
+"""), code("""
+R.environment_table()
 """), md("""
 ---
 *Reproduce:* `mesh/datasets/annfass/README.md` (data + ground truth), `tools/run_benchmark.ps1` (all methods),
@@ -312,6 +347,10 @@ summary
   vaults and floors are hard to see from rendered viewpoints, and scan colours are less informative than
   photo textures.
 - **SAM 3 still needs no training** and is excellent on roofs.
+- **Fusion (DINO + Utonia) does not beat Utonia on point clouds:** official split 81.5 OA / 53.9 mIoU vs 81.1 / 56.5;
+  cross-validation 75.8 / 51.4 vs 76.1 / 51.9. Here geometry carries the result; scan colours add little.
+- **Cross-validation over all 17 scenes (section 4) confirms the ranking** with lower, more realistic numbers
+  (Utonia 76.1 OA / 51.9 mIoU).
 """), md("""
 ## 2. Benchmark and protocol
 
@@ -350,6 +389,9 @@ The same three methods as for meshes, sharing all code in `segkit/`. For point c
 1. DINOv2-L patch features from 36 orbit renders, lifted onto 300 K points per scene.
 2. A small MLP trained on 40 K labelled points from each of the 15 training scenes.
 
+### M4 · Fusion: DINO + Utonia · `segkit/methods/fusion_probe.py`
+Both feature sets on the same 200 K points per scene, concatenated, same classifier.
+
 ### M2 · Utonia features + classifier · `segkit/methods/utonia_probe.py` + `segkit/probe.py`
 1. Frozen Utonia encoder on 200 K points per scene (position, colour, scan normals).
 2. The same MLP as M3. The whole ArCH run (15 train + 2 test scenes) takes about 3 minutes.
@@ -378,6 +420,45 @@ pc
 ps = R.per_item_table(evals, "accuracy", strip="_arch")
 fig = R.grouped_hbar(ps, "Overall accuracy per test scene", "OA (%)")
 ps
+"""), md("""
+### Confusion matrices (official test set)
+"""), code("""
+fig = R.confusion_heatmaps(evals, names, "ArCH official test set")
+"""), md("""
+- **Utonia and fusion are almost diagonal** on vault, roof, column, floor, wall and stairs (85–96%). Their main
+  errors are mouldings → wall and arch → vault: geometrically adjacent or similar surfaces.
+- **SAM 3 sends 36–56% of every class to *other*** (ArCH's catch-all, used when nothing is detected) and much to
+  *arch*. It sees the elements but cannot name them in ArCH's terms.
+- **DINO's errors mostly go to wall.**
+"""), md("""
+### Cross-validation (all 17 scenes, 5 folds grouped by site)
+
+Two test scenes are a thin basis, so every method was also run as a **5-fold cross-validation**. Folds are
+grouped by site (`pointcloud/datasets/arch/cv_folds.json`): chapels of the same complex, or the two halves of a
+portico, are never split between training and test. Each scene is predicted once, by a classifier that never saw
+its site. SAM 3 does not train, so its cross-validation is simply all 17 scenes.
+"""), code("""
+folds = json.loads((REPO_ROOT / "pointcloud/datasets/arch/cv_folds.json").read_text())["folds"]
+display(pd.DataFrame({f["name"]: {"test scenes": ", ".join(f["test"])} for f in folds}).T)
+cv = R.load_evals(DATASET, CLASSES, tag="_cv")
+if cv:
+    display(R.summary_table(cv, {"accuracy": "OA", "part_iou": "mIoU", "shape_iou": "mean per-scene IoU"}))
+    cvpc = R.per_class_table(cv, names)
+    fig = R.grouped_hbar(cvpc, "IoU per class, cross-validation (all 17 scenes)", "IoU (%)")
+    display(cvpc)
+    fig2 = R.grouped_hbar(R.per_item_table(cv, "accuracy", strip="_arch_cv"), "OA per scene, cross-validation", "OA (%)")
+else:
+    print("cross-validation results not available yet")
+"""), md("""
+Cross-validation is the more reliable comparison: 17 scenes from 9 sites instead of 2. Where it disagrees with the
+official split, trust cross-validation.
+"""), md("""
+### Runtime and GPU memory
+
+Measured on the Quadro RTX 6000 (24 GB, Turing; no FlashAttention). Probe rows come from the runs' resource logs;
+SAM 3's row sums the cross-validation runs, which were timed while the GPU was shared with other runs.
+"""), code("""
+R.resources_table(DATASET, CLASSES)
 """), md("""
 ## 5. Qualitative results
 
@@ -429,6 +510,14 @@ supervised probes (minutes) and about 1.5 h for SAM 3.
   "inside" mode uses a single central position.
 
 **Most promising next steps:** cross-validation, DINO + Utonia fusion, and Utonia fully fine-tuned.
+"""), md("""
+## Reproducibility: environment
+
+Two Python environments: `.venv` (SAM 3, DINO, tools) and `.venv-utonia` (Utonia, fusion; spconv). Package
+versions, GPU/driver, third-party commits and the exact Hugging Face checkpoint snapshots are recorded by
+`tools/env_report.py` in `docs/environment/`.
+"""), code("""
+R.environment_table()
 """), md("""
 ---
 *Reproduce:* `pointcloud/datasets/arch/README.md` (data + ground truth), `tools/run_benchmark.ps1` (all methods),

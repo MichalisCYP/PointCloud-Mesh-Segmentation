@@ -63,10 +63,11 @@ def main(dataset="annfass", classes="annfass", points=80_000):
     ap.add_argument("--dataset", default=dataset)
     ap.add_argument("--classes", default=classes)
     ap.add_argument("--points", type=int, default=points)
+    ap.add_argument("--cv", action="store_true", help="cross-validation folds instead of the official split")
     args = ap.parse_args()
     run_probe("utonia_probe", UtoniaFeatures(), args.dataset, args.classes,
               cfg={"points": args.points},  # PTv3 without FlashAttention is slow on Turing; 80k keeps a run ~1 min/building
-              info={"backbone": "Pointcept/Utonia", "diag": DIAG, "scale": SCALE})
+              info={"backbone": "Pointcept/Utonia", "diag": DIAG, "scale": SCALE}, cv=args.cv)
 
 
 if __name__ == "__main__":

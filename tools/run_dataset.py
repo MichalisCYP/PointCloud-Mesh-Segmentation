@@ -30,11 +30,13 @@ def main():
     ap.add_argument("--split", default="test")
     ap.add_argument("--ids", nargs="+", help="only these building numbers")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--tag", default="", help="suffix for result folders, e.g. _cv (keeps official results intact)")
     ap.add_argument("--no-eval", action="store_true")
     args = ap.parse_args(argv)
 
     gt_root = REPO_ROOT / "data" / "ground_truth" / args.dataset
-    buildings = json.loads((gt_root / "split.json").read_text())[args.split]
+    sp = json.loads((gt_root / "split.json").read_text())
+    buildings = sp["train"] + sp["test"] if args.split == "all" else sp[args.split]
     if args.ids:
         buildings = [b for b in buildings if b[:2] in {f"{int(i):02d}" for i in args.ids}]
     modality = dataset_modality(args.dataset)
@@ -43,7 +45,7 @@ def main():
 
     for i, b in enumerate(buildings, 1):
         glb = gt_root / b / (f"{b}.glb" if modality == "mesh" else f"{b}.npz")
-        out = results_dir(args.method, modality) / f"{b}_{Path(args.classes).stem}"
+        out = results_dir(args.method, modality) / f"{b}_{Path(args.classes).stem}{args.tag}"
         if not glb.exists():
             print(f"[{i}/{len(buildings)}] {b}: not prepared, skipping", flush=True)
             continue
@@ -62,7 +64,7 @@ def main():
     if not args.no_eval:
         subprocess.run([sys.executable, "-W", "ignore", str(REPO_ROOT / "tools" / "evaluate.py"),
                         "--classes", args.classes, "--dataset", args.dataset, "--method", args.method,
-                        "--split", args.split])
+                        "--split", args.split, "--tag", args.tag])
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ METHODS = {  # folder -> (label, colour)  fixed order, never re-ordered by rank
     "sam3_multiview": ("SAM 3 multi-view (zero-shot)", "#2a78d6"),
     "dinov3_probe": ("DINO + classifier", "#eb6834"),
     "utonia_probe": ("Utonia + classifier", "#1baf7a"),
+    "fusion_probe": ("Fusion: DINO + Utonia + classifier", "#eda100"),
 }
 REFERENCE_COLOR = "#52514e"
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e6e5e1"
@@ -27,13 +28,13 @@ plt.rcParams.update({
 })
 
 
-def load_evals(dataset, classes):
-    """{method: eval dict} for the methods that have been scored on this benchmark."""
+def load_evals(dataset, classes, tag=""):
+    """{method: eval dict} for the methods that have been scored on this benchmark (tag "_cv": cross-validation)."""
     out = {}
     for m in METHODS:
-        p = results_dir(m, dataset_modality(dataset)) / f"eval_{dataset}_{classes}.json"
+        p = results_dir(m, dataset_modality(dataset)) / f"eval_{dataset}_{classes}{tag}.json"
         if p.exists():
-            out[m] = json.loads(p.read_text())
+            out[m] = json.loads(p.read_text(encoding="utf-8-sig"))
     return out
 
 
@@ -87,7 +88,7 @@ def class_distribution(gt_root, items, key, class_names, title):
     """Single-series bar chart of how much of the test set each class covers (%)."""
     total = np.zeros(len(class_names))
     for it in items:
-        meta = json.loads((gt_root / it / "meta.json").read_text())[key]
+        meta = json.loads((gt_root / it / "meta.json").read_text(encoding="utf-8-sig"))[key]
         total += np.array([meta.get(c, 0) for c in class_names], float)
     share = 100 * total / max(total.sum(), 1)
     fig, ax = plt.subplots(figsize=(8.5, 0.5 + 0.28 * len(class_names)))
@@ -108,4 +109,91 @@ def repo_root():
 
 def run_settings(method, modality, run):
     p = results_dir(method, modality) / run / "run.json"
-    return json.loads(p.read_text()) if p.exists() else {}
+    return json.loads(p.read_text(encoding="utf-8-sig")) if p.exists() else {}
+
+
+SEQ_CMAP = None
+
+
+def _seq_cmap():
+    """Sequential single-hue ramp (light -> dark blue) for magnitudes."""
+    global SEQ_CMAP
+    if SEQ_CMAP is None:
+        from matplotlib.colors import LinearSegmentedColormap
+        SEQ_CMAP = LinearSegmentedColormap.from_list("blue", ["#f7f7f5", "#cde2fb", "#86b6ef", "#2a78d6", "#184f95", "#0d366b"])
+    return SEQ_CMAP
+
+
+def confusion_heatmaps(evals, class_names, title):
+    """One row-normalised confusion matrix per method (rows: ground truth, cols: prediction, last col: undetermined)."""
+    ms = [m for m in evals if "confusion" in evals[m]]
+    if not ms:
+        print("no confusion matrices in the eval files (re-run tools/evaluate.py)")
+        return None
+    n = len(class_names)
+    cols = min(2, len(ms))
+    rows = -(-len(ms) // cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(6.2 * cols, 0.42 * n * rows + 1.2), squeeze=False)
+    labels_x = class_names + ["undet."]
+    for ax, m in zip(axes.flat, ms):
+        cm = np.asarray(evals[m]["confusion"], float)
+        pct = 100 * cm / np.maximum(cm.sum(1, keepdims=True), 1)
+        ax.imshow(pct, cmap=_seq_cmap(), vmin=0, vmax=100, aspect="auto")
+        for i in range(n):
+            for j in range(n + 1):
+                if pct[i, j] >= 15 or (i == j and cm[i].sum() > 0):
+                    ax.text(j, i, f"{pct[i, j]:.0f}", ha="center", va="center", fontsize=7,
+                            color="white" if pct[i, j] > 55 else INK)
+        ax.set_xticks(range(n + 1), labels_x, rotation=90, fontsize=8)
+        ax.set_yticks(range(n), class_names, fontsize=8)
+        ax.grid(False)
+        ax.set_title(METHODS[m][0], loc="left", fontsize=10, color=INK)
+        ax.set_xlabel("predicted", fontsize=8)
+        ax.set_ylabel("ground truth", fontsize=8)
+    for ax in list(axes.flat)[len(ms):]:
+        ax.axis("off")
+    fig.suptitle(title + "  (row-normalised %, numbers shown for the diagonal and cells >= 15%)", x=0.01, ha="left", fontsize=11)
+    fig.tight_layout()
+    return fig
+
+
+def resources_table(dataset, classes, tags=("", "_cv")):
+    """Runtime / GPU memory per method from resources_*.json (probes) and run.json (SAM 3 runs)."""
+    import glob
+    modality = dataset_modality(dataset)
+    rows = []
+    for m in METHODS:
+        for tag in tags:
+            p = results_dir(m, modality) / f"resources_{dataset}_{classes}{tag}.json"
+            if p.exists():
+                r = json.loads(p.read_text(encoding="utf-8-sig"))
+                rows.append({"method": METHODS[m][0], "run": "official split" if not tag else "cross-validation",
+                             "total minutes": r.get("total_minutes"), "feature extraction s/item": r.get("feature_seconds_per_item"),
+                             "peak GPU memory (GB)": r.get("peak_vram_gb"), "points/item": r.get("points_per_item")})
+        runs = [json.loads(Path(f).read_text(encoding="utf-8-sig")) for f in glob.glob(str(results_dir(m, modality) / f"*_{classes}*" / "run.json"))]
+        timed = [r for r in runs if r.get("seconds") and r.get("method") == "sam3_multiview"]
+        if timed:
+            rows.append({"method": METHODS[m][0], "run": f"{len(timed)} timed runs (no training)",
+                         "total minutes": round(sum(r["seconds"] for r in timed) / 60, 1),
+                         "feature extraction s/item": round(float(np.mean([r["seconds"] for r in timed])), 1),
+                         "peak GPU memory (GB)": max(r.get("peak_vram_gb") or 0 for r in timed),
+                         "points/item": "up to 6 M rendered"})
+    return pd.DataFrame(rows).set_index(["method", "run"]) if rows else pd.DataFrame()
+
+
+def environment_table():
+    rows = {}
+    for p in sorted((REPO_ROOT / "docs" / "environment").glob("*.json")):
+        e = json.loads(p.read_text(encoding="utf-8-sig"))
+        pk = e.get("packages", {})
+        rows[e["environment"]] = {
+            "GPU": f"{e.get('gpu', {}).get('name')} ({e.get('gpu', {}).get('memory')}, compute {e.get('gpu_capability')})",
+            "driver / CUDA": f"{e.get('gpu', {}).get('driver')} / {e.get('torch_cuda')}",
+            "OS / RAM": f"{e.get('os')} / {e.get('ram_gb')} GB",
+            "Python / PyTorch": f"{e.get('python')} / {pk.get('torch')}",
+            "key packages": ", ".join(f"{k} {v}" for k, v in pk.items() if k not in ("torch", "torchvision")),
+            "third-party commits": ", ".join(f"{k}@{v}" for k, v in e.get("third_party_commits", {}).items()),
+            "checkpoints (HF snapshot)": ", ".join(f"{k}@{v[0]}" for k, v in e.get("checkpoints", {}).items() if v),
+            "Blender": ", ".join(e.get("blender", [])),
+        }
+    return pd.DataFrame(rows)

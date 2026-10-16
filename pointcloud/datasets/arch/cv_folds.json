@@ -1,0 +1,10 @@
+{
+  "_doc": "5-fold cross-validation over all 17 labelled ArCH scenes, grouped by SITE so that scans of the same complex never appear in both training and test of a fold (leave-site-out). Point totals are balanced as far as the site grouping allows. Results go to result folders tagged _cv.",
+  "folds": [
+    {"name": "SMV chapels (Sacro Monte di Varallo)", "test": ["5_SMV_chapel_1", "6_SMV_chapel_2to4", "7_SMV_chapel_24", "8_SMV_chapel_28", "9_SMV_chapel_10", "B_SMV_chapel_27to35"]},
+    {"name": "TR cloister + church", "test": ["1_TR_cloister", "2_TR_church"]},
+    {"name": "OTT church + SMG portico", "test": ["15_OTT_church", "A_SMG_portico"]},
+    {"name": "S. Stefano porticoes + TRE square", "test": ["10_SStefano_portico_1", "11_SStefano_portico_2", "14_TRE_square"]},
+    {"name": "VAL room + CA church + KAS pavilions", "test": ["3_VAL_room", "4_CA_church", "12_KAS_pavillion_1", "13_KAS_pavillion_2"]}
+  ]
+}
