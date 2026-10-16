@@ -35,9 +35,10 @@ def split_pairs(dataset, method, classes, split):
     gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
     buildings = json.loads((gt_root / "split.json").read_text())[split]
     pairs, missing = [], []
+    mesh = dataset_modality(dataset) == "mesh"
     for b in buildings:
-        gt = gt_root / b / f"{b}_gt.ply"
-        pred = results_dir(method, dataset_modality(dataset)) / f"{b}_{classes}" / "mesh_labelled.ply"
+        gt = gt_root / b / (f"{b}_gt.ply" if mesh else f"{b}.npz")
+        pred = results_dir(method, dataset_modality(dataset)) / f"{b}_{classes}" / ("mesh_labelled.ply" if mesh else "labels.npy")
         if gt.exists() and pred.exists():
             pairs.append((pred, gt))
         else:
@@ -71,6 +72,11 @@ def main():
 
     buildings = []
     for pred_path, gt_path in pairs:
+        if str(gt_path).endswith(".npz"):  # point cloud: every point, labels.npy vs scene labels
+            gt_p, pred_p = np.load(gt_path)["label"].astype(np.int64), np.load(pred_path).astype(np.int64)
+            assert len(gt_p) == len(pred_p), f"{pred_path}: point count differs from ground truth"
+            buildings.append((gt_p, pred_p))
+            continue
         mesh = trimesh.load(gt_path, force="mesh", process=False)
         gt_f, pred_f = face_labels(gt_path), face_labels(pred_path)
         assert len(gt_f) == len(pred_f), f"{pred_path}: face count differs from ground truth"
@@ -82,11 +88,15 @@ def main():
     for (pred_path, _), b in zip(pairs, m["per_building"]):
         print(f"{Path(pred_path).parent.name:48} accuracy {b['accuracy'] * 100:5.1f}  shape IoU {b['shape_iou'] * 100:5.1f}")
     print("\nper-part IoU:", {k: round(v * 100, 1) for k, v in m["per_part_iou"].items()})
-    print(f"\n{len(pairs)} buildings: accuracy {m['accuracy'] * 100:.1f} | shape IoU {m['shape_iou'] * 100:.1f} | "
-          f"part IoU {m['part_iou'] * 100:.1f}")
-    p = ANNFASS_PAPER
-    print(f"reference: {p['method']}: accuracy {p['accuracy'] * 100:.1f} | "
-          f"shape IoU {p['shape_iou'] * 100:.1f} | part IoU {p['part_iou'] * 100:.1f}")
+    if str(pairs[0][1]).endswith(".npz"):  # point clouds: standard OA / mIoU naming
+        print(f"\n{len(pairs)} scenes: OA {m['accuracy'] * 100:.1f} | mIoU {m['part_iou'] * 100:.1f} | "
+              f"mean per-scene IoU {m['shape_iou'] * 100:.1f}")
+    else:
+        print(f"\n{len(pairs)} buildings: accuracy {m['accuracy'] * 100:.1f} | shape IoU {m['shape_iou'] * 100:.1f} | "
+              f"part IoU {m['part_iou'] * 100:.1f}")
+        p = ANNFASS_PAPER
+        print(f"reference: {p['method']}: accuracy {p['accuracy'] * 100:.1f} | "
+              f"shape IoU {p['shape_iou'] * 100:.1f} | part IoU {p['part_iou'] * 100:.1f}")
     if args.json:
         Path(args.json).write_text(json.dumps(m, indent=1))
         print(f"saved {args.json}")

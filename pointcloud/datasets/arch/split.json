@@ -1,0 +1,9 @@
+{
+  "_doc": "Official ArCH split (Matrone et al. 2020; ArCH_labelled/Training and /Test on the dataset FTP): 15 training scenes, 2 test scenes. 10 classes, classes/arch.json order.",
+  "train": [
+    "1_TR_cloister", "2_TR_church", "3_VAL_room", "4_CA_church", "5_SMV_chapel_1", "6_SMV_chapel_2to4",
+    "7_SMV_chapel_24", "8_SMV_chapel_28", "9_SMV_chapel_10", "10_SStefano_portico_1", "11_SStefano_portico_2",
+    "12_KAS_pavillion_1", "13_KAS_pavillion_2", "14_TRE_square", "15_OTT_church"
+  ],
+  "test": ["A_SMG_portico", "B_SMV_chapel_27to35"]
+}

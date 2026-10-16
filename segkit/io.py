@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-POINT_CLOUD_EXTS = {".las", ".laz", ".e57", ".txt", ".csv"}
+POINT_CLOUD_EXTS = {".las", ".laz", ".e57", ".txt", ".csv", ".npz"}
 BLENDER_EXTS = {".fbx", ".dae", ".usd", ".usda", ".usdc", ".usdz", ".abc"}
 MESH_EXTS = {".obj", ".glb", ".gltf", ".stl", ".off"} | BLENDER_EXTS
 INPUT_EXTS = POINT_CLOUD_EXTS | MESH_EXTS | {".ply"}
@@ -32,7 +32,7 @@ def read_point_cloud(path, label_field=None, txt_cols="x,y,z,r,g,b,label"):
     path = Path(path)
     ext = path.suffix.lower()
     reader = {".las": _read_las, ".laz": _read_las, ".e57": _read_e57,
-              ".txt": _read_txt, ".csv": _read_txt}.get(ext, _read_ply)
+              ".txt": _read_txt, ".csv": _read_txt, ".npz": _read_npz}.get(ext, _read_ply)
     coord, color, normal, label = reader(path, label_field, txt_cols)
     if color is not None:
         color = np.asarray(color).astype(np.uint8)
@@ -89,6 +89,13 @@ def _read_e57(path, *_):
     if rgb.max() > 255:
         rgb = rgb / (256.0 if rgb.max() > 255 * 16 else rgb.max() / 255)
     return np.concatenate(coords), rgb, None, None
+
+
+def _read_npz(path, *_):
+    """Prepared benchmark scene (e.g. data/ground_truth/arch/<scene>/<scene>.npz)."""
+    z = np.load(path)
+    get = lambda k: z[k] if k in z.files else None
+    return z["coord"], get("color"), get("normal"), get("label")
 
 
 def _read_txt(path, _, cols):

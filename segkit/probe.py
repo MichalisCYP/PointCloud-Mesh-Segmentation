@@ -5,9 +5,13 @@ labelled train buildings. Shared by the supervised methods so they differ only i
 
 extract_fn(mesh, xyz, rgb, normal) -> torch.Tensor (N, D) features for the N sampled points.
 
-Pass 1, train buildings: sample points, extract features, keep a random subset with labels.
-Then train an MLP (class-weighted cross-entropy). Pass 2, test buildings: extract features,
-predict, vote labels onto faces, write the standard result folder; finally score the split.
+Meshes: points are sampled on the surface (with texture colour, face normals) and predictions are
+voted back onto faces. Point clouds: a fixed random subset of the scan's own points is used and
+predictions are spread to every point by nearest neighbour.
+
+Pass 1, train items: sample points, extract features, keep a random subset with labels.
+Then train an MLP (class-weighted cross-entropy). Pass 2, test items: extract features,
+predict, write the standard result folder; finally score the split.
 """
 import json
 import subprocess
@@ -22,7 +26,9 @@ from plyfile import PlyData
 
 from segkit import REPO_ROOT, dataset_modality, method_dir, results_dir
 from segkit.classes import class_names
-from segkit.io import load_mesh, sample_mesh
+from scipy.spatial import cKDTree
+
+from segkit.io import load_mesh, read_point_cloud, sample_mesh
 from segkit.outputs import write_result
 
 DEFAULTS = dict(points=300_000, train_points=40_000, hidden=256, epochs=30, lr=1e-3, batch=8192, seed=0)
@@ -33,6 +39,7 @@ def gt_face_labels(path):
 
 
 def building_sample(gt_root, building, n, seed):
+    """Mesh item: (mesh, xyz, face_index, rgb, normal, label) for n surface samples."""
     mesh = load_mesh(gt_root / building / f"{building}.glb")
     xyz, face_index, rgb = sample_mesh(mesh, n, seed=seed)
     if rgb is None:
@@ -40,6 +47,25 @@ def building_sample(gt_root, building, n, seed):
     normal = np.asarray(mesh.face_normals[face_index], np.float32)
     label = gt_face_labels(gt_root / building / f"{building}_gt.ply")[face_index]
     return mesh, xyz, face_index, rgb, normal, label
+
+
+def scene_sample(gt_root, scene, n, seed):
+    """Point-cloud item: (full xyz, subset index, xyz, rgb, normal, label) for n random points."""
+    full, rgb, normal, label = read_point_cloud(gt_root / scene / f"{scene}.npz")
+    idx = np.sort(np.random.default_rng(seed).choice(len(full), min(n, len(full)), replace=False))
+    rgb = rgb[idx] if rgb is not None else np.full((len(idx), 3), 180, np.uint8)
+    if normal is None:
+        raise SystemExit(f"{scene}: no normals in the scene file")
+    return full, idx, full[idx], rgb, normal[idx].astype(np.float32), label[idx].astype(np.int64)
+
+
+def load_item(gt_root, name, modality, n, seed):
+    """Uniform view of a mesh building or a point-cloud scene for the probe."""
+    if modality == "mesh":
+        mesh, xyz, fi, rgb, normal, label = building_sample(gt_root, name, n, seed)
+        return dict(mesh=mesh, face_index=fi, full=None, idx=None, xyz=xyz, rgb=rgb, normal=normal, label=label)
+    full, idx, xyz, rgb, normal, label = scene_sample(gt_root, name, n, seed)
+    return dict(mesh=None, face_index=None, full=full, idx=idx, xyz=xyz, rgb=rgb, normal=normal, label=label)
 
 
 class MLP(nn.Module):
@@ -116,8 +142,8 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
         cache = work / f"train_{b}.npz"
         if not cache.exists():
             t = time.time()
-            mesh, xyz, fi, rgb, normal, label = building_sample(gt_root, b, cfg["points"], cfg["seed"])
-            feats = extract_fn(mesh, xyz, rgb, normal)
+            it = load_item(gt_root, b, modality, cfg["points"], cfg["seed"])
+            feats, label = extract_fn(it["mesh"], it["xyz"], it["rgb"], it["normal"]), it["label"]
             keep = np.flatnonzero(label >= 0)
             keep = rng.choice(keep, min(cfg["train_points"], len(keep)), replace=False)
             np.savez(cache, x=feats[keep].cpu().numpy().astype(np.float16), y=label[keep])
@@ -133,13 +159,16 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
     # ---- pass 2: predict the test buildings
     for i, b in enumerate(split["test"], 1):
         t = time.time()
-        mesh, xyz, fi, rgb, normal, label = building_sample(gt_root, b, cfg["points"], cfg["seed"])
-        feats = extract_fn(mesh, xyz, rgb, normal)
-        pred = predict(model, feats)
+        it = load_item(gt_root, b, modality, cfg["points"], cfg["seed"])
+        pred = predict(model, extract_fn(it["mesh"], it["xyz"], it["rgb"], it["normal"]))
+        xyz, mesh, fi = it["xyz"], it["mesh"], it["face_index"]
+        if modality == "pointcloud":  # spread subset predictions to every point of the scan
+            _, nn_ = cKDTree(it["xyz"]).query(it["full"], workers=-1)
+            pred, xyz = pred[nn_], it["full"]
         out = results_dir(method, modality) / f"{b}_{classes}"
         write_result(out, xyz, pred, names, mesh=mesh, face_index=fi,
                      run_info={"method": method, "modality": modality, "dataset": dataset, "classes": classes,
-                               "input": f"data/ground_truth/{dataset}/{b}/{b}.glb", **cfg, **(info or {})})
+                               "input": f"data/ground_truth/{dataset}/{b}/{b}.{'glb' if modality == 'mesh' else 'npz'}", **cfg, **(info or {})})
         log(f"[test {i}/{len(split['test'])}] {b}: done ({time.time() - t:.0f}s)")
     logf.close()
 

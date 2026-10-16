@@ -42,12 +42,12 @@ def main():
     assert script.exists(), f"{script} not found: is {args.method} available for {modality}?"
 
     for i, b in enumerate(buildings, 1):
-        glb = gt_root / b / f"{b}.glb"
+        glb = gt_root / b / (f"{b}.glb" if modality == "mesh" else f"{b}.npz")
         out = results_dir(args.method, modality) / f"{b}_{Path(args.classes).stem}"
         if not glb.exists():
-            print(f"[{i}/{len(buildings)}] {b}: no prepared mesh, skipping", flush=True)
+            print(f"[{i}/{len(buildings)}] {b}: not prepared, skipping", flush=True)
             continue
-        if (out / "mesh_labelled.ply").exists() and not args.force:
+        if (out / ("mesh_labelled.ply" if modality == "mesh" else "labels.npy")).exists() and not args.force:
             print(f"[{i}/{len(buildings)}] {b}: done already", flush=True)
             continue
         out.mkdir(parents=True, exist_ok=True)
