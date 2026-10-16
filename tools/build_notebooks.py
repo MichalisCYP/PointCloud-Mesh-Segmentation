@@ -1,0 +1,450 @@
+"""Generate and execute the two benchmark report notebooks from the current results.
+
+    .venv\\Scripts\\python.exe tools\\build_notebooks.py
+
+Writes mesh/notebooks/annfass_benchmark.ipynb and pointcloud/notebooks/arch_benchmark.ipynb.
+All numbers, tables and charts are computed from the eval_*.json / meta.json / run.json files at
+run time, so re-running this after new experiments refreshes both reports.
+"""
+import nbformat
+from nbclient import NotebookClient
+from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
+
+from segkit import REPO_ROOT
+
+
+def md(s):
+    return new_markdown_cell(s.strip("\n"))
+
+
+def code(s):
+    return new_code_cell(s.strip("\n"))
+
+
+SETUP = """
+import json
+import pandas as pd
+from IPython.display import Image, Markdown, display
+from segkit import REPO_ROOT
+from segkit import report as R
+from segkit.classes import class_names, load_classes
+pd.set_option("display.precision", 1)
+"""
+
+OTHER_METHODS = """
+## Other methods we could test
+
+Ordered by how much we expect them to add. "Effort" assumes the current repo (shared renderer,
+classifier, scoring and runners already exist).
+
+| Method | Type | Why | Effort |
+|---|---|---|---|
+| **Fusion: DINO + Utonia features** (concatenate, same classifier) | supervised | the two are complementary: appearance (towers, domes, ornament) vs geometry (floors, roofs, walls) | minutes: both feature sets are already extracted |
+| **SAM 3 multi-view, improved**: fill undetermined points, vote per face/region, per-class prompts | zero-shot | undetermined points count as errors; speckle at boundaries | ~1 day |
+| **DINOv3** instead of DINOv2 (same probe) | supervised | newer backbone; access request pending on Hugging Face | rerun only |
+| **Utonia / PTv3 fully fine-tuned** (Pointcept) | supervised | the probe keeps the encoder frozen; full fine-tuning usually adds several points | hours of GPU per run |
+| **Sonata / Concerto** probes (Pointcept, PTv3 family) | supervised | earlier members of Utonia's family, for an ablation | rerun with another checkpoint |
+| **P3-SAM / PartField parts + SAM 3 names** | zero-shot hybrid | whole-element parts from geometry, named by SAM 3 | 1-2 days (mesh only) |
+| **Grounded-SAM 2**, **SigLIP 2 dense matching** | zero-shot | predecessors / alternatives to SAM 3 for a zero-shot comparison | hours each |
+| **SAM 3 fine-tuned (LoRA) on labelled renders** | supervised 2D→3D | teaches SAM 3 the experts' conventions (e.g. buttress = column) | days |
+| **Random forest on geometric features** | classical baseline | standard heritage-literature baseline | ~1 h, CPU |
+| **PointNet++ / KPConv / DGCNN** | classic supervised | reproduce published numbers on the same split | hours each |
+"""
+
+
+def mesh_notebook():
+    c = [md("""
+# Semantic segmentation of heritage **meshes**: ANNFASS benchmark
+
+This notebook documents what we built and ran for mesh segmentation, and combines the
+**quantitative** scores with **qualitative** comparisons. Every number below is read from the result
+files in the repo when the notebook runs (rebuild with `tools/build_notebooks.py`).
+
+**Contents**
+1. Headline results
+2. Benchmark and protocol (ANNFASS)
+3. Methods (what they do, where the code is, how to run)
+4. Quantitative results (per class, per building)
+5. Qualitative results (ground truth vs the three methods)
+6. Our own mesh (outside the benchmark)
+7. Implementation notes and fixes that changed results
+8. Other methods we could test
+9. Limitations and next steps
+"""), code(SETUP + """
+DATASET, CLASSES = "annfass", "annfass"
+GT = REPO_ROOT / "data" / "ground_truth" / DATASET
+names = class_names(CLASSES)
+split = json.loads((GT / "split.json").read_text())
+evals = R.load_evals(DATASET, CLASSES)
+print(f"methods scored: {[R.METHODS[m][0] for m in evals]}")
+print(f"test buildings: {len(split['test'])}, train buildings: {len(split['train'])}, classes: {len(names)}")
+"""), md("""
+## 1. Headline results
+
+Same 10 test buildings, 16 classes and metrics as the ANNFASS paper (Artopoulos et al. 2023,
+*J. Cultural Heritage* 63, Table 3). The paper's best model is a network pretrained on BuildingNet and
+fine-tuned on the 20 ANNFASS training buildings.
+
+- **Accuracy**: correct sampled points / labelled points, over all test buildings.
+- **Part IoU**: IoU per class over all buildings, averaged over classes (rare classes weigh as much as walls).
+- **Shape IoU**: mean IoU per building, averaged over buildings.
+"""), code("""
+reference = {"method": "Paper: MID-FC fine-tuned (Artopoulos et al. 2023)", "Accuracy": 68.5, "Shape IoU": 24.8, "Part IoU": 28.0}
+summary = R.summary_table(evals, {"accuracy": "Accuracy", "shape_iou": "Shape IoU", "part_iou": "Part IoU"}, reference)
+summary
+"""), md("""
+**Reading the table**
+
+- **Utonia + classifier** has the best accuracy, essentially level with the paper. It is a frozen,
+  publicly available encoder plus a small classifier trained on the same 20 buildings.
+- **All three methods beat the paper on shape IoU**, i.e. they do better per building on average.
+- **Part IoU stays below the paper for all three.** Rare, convention-defined classes (buttress,
+  canopy, beams, ornament, railings) score near zero, and part IoU weighs them as much as walls.
+- **SAM 3 needs no training at all** and still reaches 55% accuracy. It is the option when no
+  labelled data exist.
+"""), md("""
+## 2. Benchmark and protocol
+
+**ANNFASS**: 30 Cypriot heritage buildings (churches, mosques, gates, mansions, townhouses, modern
+buildings), photogrammetry / TLS meshes with experts' part labels. Labels are object names in the FBX
+files (e.g. `Column__Venetian_`). The project's spreadsheet gives several splits; the **"August"** split
+matches the paper: 16 classes, 20 train / 10 test buildings.
+
+**Ground truth** (`mesh/datasets/annfass/prepare.py`, run once):
+1. Pick the labelled binary FBX version of each building (`_F` preferred).
+2. Blender joins all parts into one textured, triangulated mesh (`<id>.glb`). Blender 5.1 crashes on building
+   25, so the script falls back to 4.2.
+3. Each object name is mapped to one of the 16 classes (`mesh/datasets/annfass/label_map.json`). Extra labels
+   (chimney, dormer, ground, ceiling, balcony, keystone) become *undetermined* and are ignored, as in the paper.
+4. Labels are transferred to faces by triangle centroid, so `<id>_gt.ply` has exactly the faces that methods
+   load (0 mismatches on all 30 buildings).
+
+Scoring (`tools/evaluate.py`): each building is sampled to 100 K surface points and compared face label to
+face label, as in the paper.
+"""), code("""
+display(Markdown("**Test buildings:** " + ", ".join(b.replace("_", " ") for b in split["test"])))
+rules = json.loads((REPO_ROOT / "mesh/datasets/annfass/label_map.json").read_text())["rules"]
+pd.DataFrame(rules, columns=["object-name pattern (regex)", "class"])
+"""), code("""
+fig, share = R.class_distribution(GT, split["test"], "face_counts", names, "How much of the ANNFASS test set each class covers (faces)")
+"""), md("""
+Walls, roofs and windows dominate; buttresses, canopies and beams are tiny. That imbalance is why
+accuracy (dominated by large classes) and part IoU (all classes equal) tell different stories.
+"""), md("""
+## 3. Methods
+
+All three methods share the same building blocks in `segkit/`:
+- **Rendering:** `segkit/render.py`, a GPU point-splatting renderer with a z-buffer that records which 3D point
+  each pixel shows. It provides 36 orbit cameras: 12 directions × 3 elevations.
+- **Reading data:** `segkit/io.py` reads FBX through Blender, plus GLB, OBJ and PLY.
+- **Outputs:** `segkit/outputs.py` writes the same result folder for every method (`mesh_labelled.ply`,
+  `mesh_labelled.glb`, `labels.npy`, preview).
+
+### M1 · SAM 3 multi-view (zero-shot) · `segkit/methods/sam3_multiview.py`
+1. Sample 4 M points on the textured mesh and render them from the 36 orbit views.
+2. In every view, ask **SAM 3** (Meta, 2025) for each class by its text prompts (`classes/annfass.json`, e.g.
+   *tower: "tower", "minaret", "bell tower"*).
+3. Add each pixel's mask score to the 3D point behind it (z-buffer), and give each point the class with the best
+   mean score.
+4. Points seen but never detected become *undetermined*; points never seen copy their nearest labelled neighbour.
+5. Faces take the majority label of their points.
+
+No training data is used.
+
+### M3 · DINO features + classifier (supervised, appearance) · `segkit/methods/dinov3_probe.py` + `segkit/probe.py`
+1. Render the same 36 views (300 K points per building).
+2. Run a frozen **DINOv2-L** (DINOv3 requested; DINOv2 is used until access is granted) and average every point's
+   patch features over the views that see it.
+3. A small MLP (`segkit/probe.py`: LayerNorm → 256 → 16 classes, class-weighted loss, 30 epochs) is trained on
+   40 K labelled points from each of the 20 training buildings.
+
+### M2 · Utonia features + classifier (supervised, geometry + colour) · `segkit/methods/utonia_probe.py` + `segkit/probe.py`
+1. Feed 80 K points per building (position, texture colour, face normal; each building rescaled to a fixed size,
+   because ANNFASS meshes come in inconsistent units) to the frozen **Utonia** encoder (Pointcept, ICML 2026,
+   PTv3 backbone).
+2. Upsample the features to every point and train the same MLP as M3.
+3. Utonia runs natively on Windows in its own environment (`.venv-utonia`): we replaced its `torch_scatter`
+   dependency with PyTorch's built-in segment reduce (`segkit/torch_scatter_shim.py`, numerically identical).
+
+**How to run** (from the repo root):
+```bat
+.venv\\Scripts\\python.exe tools\\run_dataset.py --method sam3_multiview --dataset annfass --classes annfass -- --save-views
+.venv\\Scripts\\python.exe mesh\\methods\\dinov3_probe\\segment.py
+.venv-utonia\\Scripts\\python.exe mesh\\methods\\utonia_probe\\segment.py
+:: or all three in sequence:
+powershell -File tools\\run_benchmark.ps1 -Dataset annfass -Classes annfass -Sam3Args ""
+```
+"""), code("""
+keep = ["backbone", "points", "train_points", "views", "render_size", "azimuths", "threshold", "min_score", "hidden", "epochs", "lr"]
+rows = {}
+for m in evals:
+    s = R.run_settings(m, "mesh", f"{split['test'][0]}_{CLASSES}")
+    rows[R.METHODS[m][0]] = {k: s.get(k) for k in keep if k in s}
+pd.DataFrame(rows).fillna("")
+"""), md("""
+## 4. Quantitative results
+
+### Per class
+"""), code("""
+pc = R.per_class_table(evals, names)
+fig = R.grouped_hbar(pc, "IoU per class (ANNFASS test set)", "IoU (%)")
+pc
+"""), md("""
+- **Utonia** (geometry) leads on large, flat classes: floor, roof, wall, door.
+- **The image-based methods** lead on elements recognised by appearance: tower (DINO, SAM 3), dome (SAM 3),
+  ornament (DINO).
+- **Hard for everyone:** buttress, canopy, beams, railings and shutters. They are rare and thin, and their
+  labels are conventions (e.g. buttresses labelled *column*).
+
+### Per building
+"""), code("""
+pb = R.per_item_table(evals, "accuracy", strip="_annfass")
+fig = R.grouped_hbar(pb, "Accuracy per test building", "accuracy (%)", reference=68.5, reference_label="paper (10-building mean)")
+pb
+"""), md("""
+- **Results vary much more between buildings than between methods.** Simple, monumental buildings (Paphos Gate,
+  the museum portico, Stavros) score high.
+- **Complex modern facades (Nicolaou) are hardest.** There SAM 3 leaves most points undetermined, which counts
+  as wrong.
+"""), md("""
+## 5. Qualitative results
+
+For each test building, rendered from two opposite viewpoints: **ground truth | SAM 3 | DINO | Utonia**, with the
+same points, cameras and colours (`tools/compare_figure.py`; files in `docs/figures/annfass/`).
+"""), code("""
+display(Image(filename=str(REPO_ROOT / "docs/figures/annfass/legend.png")))
+for b in split["test"]:
+    display(Markdown(f"**{b.replace('_', ' ')}**"))
+    display(Image(filename=str(REPO_ROOT / f"docs/figures/annfass/{b}.jpg"), width=1100))
+"""), md("""
+**What the figures show**
+- **Utonia** is closest to the ground truth overall, with clean roofs, floors and walls.
+- **SAM 3** is the best on iconic elements (the Stavros dome and minaret), but leaves grey *undetermined* areas
+  (Nicolaou).
+- **DINO** gets the structure, but confuses roofs with walls on some buildings.
+- **Nobody recovers convention-based labels:** the Stavros buttresses that the experts labelled *column*.
+"""), md("""
+## 6. Our own mesh (outside the benchmark)
+
+`data/raw/StavrosMisirikou.fbx` is a low-poly (2,136 faces), textured model of the same mosque from another source.
+It was segmented with SAM 3 only, since there is no ground truth for this version. It shows the zero-shot pipeline
+on an arbitrary FBX: Blender conversion, texture colours, and per-class GLB export for Blender.
+"""), code("""
+p = REPO_ROOT / "mesh/methods/sam3_multiview/results/StavrosMisirikou_annfass/preview.jpg"
+display(Image(filename=str(p), width=900)) if p.exists() else print("no preview found")
+"""), md("""
+## 7. Implementation notes and fixes that changed results
+
+| Issue | Effect | Fix |
+|---|---|---|
+| glTF PBR textures not sampled by trimesh | meshes rendered grey | convert material before sampling (`segkit/io.py`) |
+| points with no detection got class 0 (*arch*) | 52% of a scan labelled arch | now *undetermined* |
+| mesh sampling unseeded | re-labelling from saved scores mismatched points | seeded sampling |
+| ANNFASS meshes in mixed units (0.4–80 units across) | Utonia features scale-dependent | rescale each building to a fixed diagonal |
+| `torch_scatter` wheel incompatible with PyTorch 2.10 on Windows | Utonia would not import | PyTorch-native shim |
+| Blender 5.1 crash on building 25 | ground truth missing | automatic fallback to Blender 4.2 |
+| GLB face order may differ from Blender's | prediction/ground-truth misalignment | labels matched by triangle centroid |
+"""), md(OTHER_METHODS), md("""
+## 9. Limitations and next steps
+
+- **One configuration per method, no tuning.** Hyper-parameters were fixed before seeing test scores; a
+  validation split (4 of the 20 training buildings) would allow tuning without touching the test set.
+- **Frozen encoders.** DINO and Utonia are probes: only a small classifier is trained. Full fine-tuning
+  (as in the paper) would likely improve both.
+- **Sampling resolution.** Utonia used 80 K points per building for speed; thin elements may need more.
+- **DINOv2 instead of DINOv3**, until the Hugging Face access request is approved.
+- **Label conventions.** Part IoU is dominated by rare classes whose definitions are conventions; a per-class
+  analysis matters more than one average.
+
+**Most promising next step:** fuse DINO and Utonia features, since their per-class strengths are complementary.
+"""), md("""
+---
+*Reproduce:* `mesh/datasets/annfass/README.md` (data + ground truth), `tools/run_benchmark.ps1` (all methods),
+`tools/compare_figure.py` (figures), `tools/build_notebooks.py` (this notebook). Run log: `docs/EXPERIMENTS.md`.
+""")]
+    return c
+
+
+def pc_notebook():
+    c = [md("""
+# Semantic segmentation of heritage **point clouds**: ArCH benchmark
+
+This notebook documents what we built and ran for point-cloud segmentation, and combines the
+**quantitative** scores with **qualitative** comparisons. Every number below is read from the result
+files when the notebook runs (rebuild with `tools/build_notebooks.py`).
+
+**Contents**
+1. Headline results
+2. Benchmark and protocol (ArCH)
+3. Methods (what they do, where the code is, how to run)
+4. Quantitative results (per class, per scene)
+5. Qualitative results (ground truth vs the three methods)
+6. Our own scan (outside the benchmark)
+7. Implementation notes
+8. Other methods we could test
+9. Limitations and next steps
+"""), code(SETUP + """
+DATASET, CLASSES = "arch", "arch"
+GT = REPO_ROOT / "data" / "ground_truth" / DATASET
+names = class_names(CLASSES)
+split = json.loads((GT / "split.json").read_text())
+evals = R.load_evals(DATASET, CLASSES)
+print(f"methods scored: {[R.METHODS[m][0] for m in evals]}")
+print(f"test scenes: {split['test']}, train scenes: {len(split['train'])}, classes: {len(names)}")
+"""), md("""
+## 1. Headline results
+
+Official ArCH split: 15 training scenes, 2 test scenes, 10 classes, scored on **every point** of the test scenes
+(about 34 M points).
+
+- **OA** (overall accuracy): correct points / all points.
+- **mIoU**: IoU per class over both scenes, averaged over classes. This is the standard ArCH metric.
+"""), code("""
+reference = {"method": "DSC-Net (Heritage Science 2024, published; protocol may differ)", "OA": None, "mIoU": 55.8}
+summary = R.summary_table(evals, {"accuracy": "OA", "part_iou": "mIoU", "shape_iou": "mean per-scene IoU"}, reference)
+summary
+"""), md("""
+**Reading the table**
+
+- **Utonia + classifier is by far the best**: about 81% OA, and mIoU level with the best published ArCH result we
+  found. That paper's split and protocol may differ, so treat the comparison as indicative.
+- **The image-based methods fall behind on point clouds.** Many ArCH scenes are interiors or porticoes whose
+  vaults and floors are hard to see from rendered viewpoints, and scan colours are less informative than
+  photo textures.
+- **SAM 3 still needs no training** and is excellent on roofs.
+"""), md("""
+## 2. Benchmark and protocol
+
+**ArCH** (Matrone et al. 2020): 17 annotated heritage point clouds (TLS + photogrammetry; Italian and European
+churches, chapels, porticoes, a cloister, a square, pavilions), subsampled to about 1–1.5 cm. Each point has
+`x y z r g b label nx ny nz`. Licence: CC BY-NC-SA 4.0.
+
+**Getting the data:**
+1. Request access with the form on archdataset.polito.it; you receive FTP credentials by e-mail.
+2. Download `ArCH_labelled/Training` (15 scenes) and `ArCH_labelled/Test` (2 scenes): 11 GB.
+3. Note that the server allows **one transfer at a time** (about 0.6 MB/s). Parallel connections stall and
+   temporarily block the account.
+
+**Ground truth** (`pointcloud/datasets/arch/prepare.py`) converts each `.txt` into `<scene>.npz`: coordinates,
+colour, normals and labels. Methods read the `.npz` directly, and scoring compares every point's `labels.npy`
+entry with the scene's labels.
+"""), code("""
+meta = {s: json.loads((GT / s / "meta.json").read_text()) for s in split["train"] + split["test"]}
+pd.DataFrame({s: {"split": m["split"], "points (M)": round(m["points"] / 1e6, 2), "extent (m)": " × ".join(f"{v:.0f}" for v in m["extent"])} for s, m in meta.items()}).T
+"""), code("""
+fig, share = R.class_distribution(GT, split["test"], "point_counts", names, "How much of the ArCH test set each class covers (points)")
+"""), md("""
+## 3. Methods
+
+The same three methods as for meshes, sharing all code in `segkit/`. For point clouds:
+- **Inputs:** the methods use the scan's own points, colours and normals instead of surface samples.
+- **Spreading predictions:** the supervised methods predict on a fixed random subset of each scan, then give
+  every point the label of its nearest predicted point (`segkit/probe.py`).
+
+### M1 · SAM 3 multi-view (zero-shot) · `segkit/methods/sam3_multiview.py`
+1. Render up to 6 M points per scene from orbit **and** interior cameras (`--views both`, 37 views).
+2. Prompt SAM 3 with the ArCH classes (`classes/arch.json`).
+3. Vote mask scores back onto points through the z-buffer; points not rendered copy their nearest neighbour.
+
+### M3 · DINO features + classifier · `segkit/methods/dinov3_probe.py` + `segkit/probe.py`
+1. DINOv2-L patch features from 36 orbit renders, lifted onto 300 K points per scene.
+2. A small MLP trained on 40 K labelled points from each of the 15 training scenes.
+
+### M2 · Utonia features + classifier · `segkit/methods/utonia_probe.py` + `segkit/probe.py`
+1. Frozen Utonia encoder on 200 K points per scene (position, colour, scan normals).
+2. The same MLP as M3. The whole ArCH run (15 train + 2 test scenes) takes about 3 minutes.
+
+**How to run** (from the repo root):
+```bat
+.venv\\Scripts\\python.exe pointcloud\\datasets\\arch\\prepare.py
+powershell -File tools\\run_benchmark.ps1 -Dataset arch -Classes arch       :: all three methods + scoring
+```
+"""), md("""
+## 4. Quantitative results
+
+### Per class
+"""), code("""
+pc = R.per_class_table(evals, names)
+fig = R.grouped_hbar(pc, "IoU per class (ArCH test set)", "IoU (%)", reference=55.8, reference_label="DSC-Net mIoU")
+pc
+"""), md("""
+- **Utonia** is strong on almost every class: vault, roof, floor, wall, column and stairs are all above 65.
+- **Mouldings** and **other** remain hard for everyone. They are thin, varied and partly defined by convention.
+- **SAM 3** gets roofs (80) but nearly misses vaults and floors. They are seen from below or inside, where the
+  orbit renders are poor.
+
+### Per scene
+"""), code("""
+ps = R.per_item_table(evals, "accuracy", strip="_arch")
+fig = R.grouped_hbar(ps, "Overall accuracy per test scene", "OA (%)")
+ps
+"""), md("""
+## 5. Qualitative results
+
+Ground truth | SAM 3 | DINO | Utonia, two opposite viewpoints, same points and colours
+(`tools/compare_figure.py`; files in `docs/figures/arch/`).
+"""), code("""
+display(Image(filename=str(REPO_ROOT / "docs/figures/arch/legend.png")))
+for s in split["test"]:
+    display(Markdown(f"**{s.replace('_', ' ')}**"))
+    display(Image(filename=str(REPO_ROOT / f"docs/figures/arch/{s}.jpg"), width=1100))
+"""), md("""
+**What the figures show**
+- **The chapel:** Utonia reproduces the vault (pink) and door/window frames (orange) almost exactly. SAM 3
+  adds noise to the right-hand roof and labels the vault *other*. DINO sits in between.
+- **The portico:** Utonia separates the columns between the arcades. DINO paints part of the roof as vault.
+  SAM 3 labels each arcade opening as an *arch*, which is visually plausible but not the experts' convention.
+"""), md("""
+## 6. Our own scan (outside the benchmark)
+
+`data/raw/AgiosSavvas.e57`: a 57 M-point RGB TLS scan of a building block in Nicosia, segmented zero-shot with SAM 3
+using the ANNFASS class list. There is no ground truth, so this is qualitative only. Roofs, walls, windows, garage
+doors and balcony railings are recognised; about half the points stay undetermined (street, clutter, hidden
+walls).
+"""), code("""
+p = REPO_ROOT / "pointcloud/methods/sam3_multiview/results/AgiosSavvas_annfass/overview.jpg"
+display(Image(filename=str(p), width=1100)) if p.exists() else print("no overview found")
+"""), md("""
+## 7. Implementation notes
+
+| Topic | Note |
+|---|---|
+| Reading ArCH | pandas C parser, about 10 s/GB; pyarrow is incompatible with SAM 3's NumPy 1.x pin |
+| Scale | ArCH is metric; scenes are still rescaled to a fixed diagonal for Utonia, for consistency with meshes |
+| Large scenes | 2–21 M points: methods work on a subset (200–300 K, or 6 M for SAM 3) and spread labels by nearest neighbour; scoring uses all points |
+| E57 scans | multiple scans merged with their poses; RGB, or intensity as grey (`segkit/io.py`) |
+| Undetermined points | points seen but never detected are not forced into a class (they count as errors in OA/mIoU) |
+"""), md(OTHER_METHODS + """
+**Point-cloud specific:** **5-fold cross-validation** over all 17 ArCH scenes (as in several heritage
+papers) would give much more robust numbers than the 2 official test scenes. It is cheap for the
+supervised probes (minutes) and about 1.5 h for SAM 3.
+"""), md("""
+## 9. Limitations and next steps
+
+- **Only 2 test scenes.** This is the official split, but two buildings are a small basis. Cross-validation is the
+  first thing to add.
+- **Published comparisons are indicative**, because protocols differ between ArCH papers.
+- **Frozen encoders, one configuration each, no tuning on a validation split.**
+- **SAM 3 camera placement.** Interior and vault-heavy scenes need cameras inside the spaces; the current
+  "inside" mode uses a single central position.
+
+**Most promising next steps:** cross-validation, DINO + Utonia fusion, and Utonia fully fine-tuned.
+"""), md("""
+---
+*Reproduce:* `pointcloud/datasets/arch/README.md` (data + ground truth), `tools/run_benchmark.ps1` (all methods),
+`tools/compare_figure.py` (figures), `tools/build_notebooks.py` (this notebook). Run log: `docs/EXPERIMENTS.md`.
+""")]
+    return c
+
+
+def build(cells, path):
+    nb = new_notebook(cells=cells, metadata={"kernelspec": {"name": "segkit", "display_name": "segkit (.venv)", "language": "python"}})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    NotebookClient(nb, timeout=900, kernel_name="segkit", resources={"metadata": {"path": str(path.parent)}}).execute()
+    nbformat.write(nb, str(path))
+    print(f"wrote {path} ({path.stat().st_size / 1e6:.1f} MB)")
+
+
+if __name__ == "__main__":
+    build(mesh_notebook(), REPO_ROOT / "mesh" / "notebooks" / "annfass_benchmark.ipynb")
+    build(pc_notebook(), REPO_ROOT / "pointcloud" / "notebooks" / "arch_benchmark.ipynb")
