@@ -61,7 +61,7 @@ What they show: Utonia follows the ground truth most closely on both modalities;
 | 2026-10-16 | utonia_probe | 76.1 | 51.9 | best |
 | 2026-10-16 | fusion_probe | 75.8 | 51.4 | tie with Utonia |
 | 2026-10-16 | dinov3_probe (DINOv2-L) | 50.4 | 21.9 | |
-| 2026-10-16 | sam3_multiview | — | — | running (no training; all 17 scenes) |
+| 2026-10-16 | sam3_multiview (zero-shot, all 17 scenes) | 35.6 | 24.0 | roof 65.8; vault 19.2, floor 16.4, moldings 3.3 |
 
 Confusion matrices for all official runs are stored in the eval JSON files and plotted in the notebooks.
 SAM 3 rerun check (building 14, NumPy 2 vs 1 environment): 91.9% of point labels identical (GPU nondeterminism on borderline points), score unchanged (67.9 vs 68.0 accuracy).
