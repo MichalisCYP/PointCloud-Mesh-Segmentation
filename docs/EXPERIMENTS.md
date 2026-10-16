@@ -42,3 +42,12 @@ Full 10-building run completed 2026-10-15.
 | 2026-10-16 | **utonia_probe** (Utonia frozen, 200 K points/scene, MLP on 15 train scenes) | **81.1** | **56.5** | 35.1, 73.9, 17.6, 76.3, 37.2, 73.9, 65.7, 84.1, 86.0, 15.7 | best; ~1 min total run |
 | 2026-10-16 | dinov3_probe with DINOv2-L (36 orbit views, 300 K points/scene) | 57.6 | 26.2 | 5.9, 23.7, 16.1, 40.3, 8.9, 54.6, 21.5, 27.9, 60.1, 3.1 | orbit views miss interiors (vaults, floors) |
 | 2026-10-16 | sam3_multiview (zero-shot, `--views both`, classes/arch.json prompts) | 37.1 | 19.0 | 4.4, 25.1, 2.4, 0.9, 11.2, 35.6, 23.5, 1.6, 80.1, 5.2 | roofs excellent; vaults/floors/moldings nearly missed |
+
+## Qualitative figures
+
+Ground truth | SAM 3 | DINO | Utonia, same points, cameras and colours, two opposite views per item (`tools/compare_figure.py`):
+
+- Meshes (ANNFASS): `docs/figures/annfass/<building>.jpg` (10), legend `docs/figures/annfass/legend.png`
+- Point clouds (ArCH): `docs/figures/arch/<scene>.jpg` (2), legend `docs/figures/arch/legend.png`
+
+What they show: Utonia follows the ground truth most closely on both modalities; SAM 3 is best on iconic visual elements (domes, minarets, roofs) but leaves large undetermined areas on some buildings (30 Nicolaou) and misses interior vaults on ArCH; DINO confuses roofs with walls/vaults; all three miss elements whose label is a convention rather than an appearance (ANNFASS buttresses labelled as column).
