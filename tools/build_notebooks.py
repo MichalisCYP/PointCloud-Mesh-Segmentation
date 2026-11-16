@@ -603,13 +603,17 @@ uses normals estimated from each point's 16 neighbours.
   their nearest neighbour, so the house interiors under the roofs become *roof*.
 - *Fine-tuned:* roofs, walls, windows and the ground are right outside, garden objects are *other*, and the interiors
   are labelled from their shape (mostly wall and floor). Chimneys come out as *column*.
+- *Cut-away (bottom row, only points less than 2.2 m above the ground):* the fine-tuned model draws the room layout
+  inside both houses, floors as *floor*, walls as *wall*, furniture as *other*. SAM 3's cameras never see the
+  interiors, so they carry labels copied from outside (roof, window, door, wall) in large patches.
+
+Figures: original colours, SAM 3 and the fine-tuned model from the same cameras, with each method's own legend
+(`tools/own_scan_figure.py`; files in `docs/figures/own_scans/`). Full-resolution renders of every run are in its
+result folder (`overview.jpg`, `renders/`).
 """), code("""
-for scan in ["AgiosSavvas", "51_030413_3235_Paphos_56_7_local_1Cm_merged"]:
-    for method, classes, label in [("sam3_multiview", "annfass", "SAM 3, ANNFASS classes"),
-                                   ("utonia_finetune", "arch", "Utonia fine-tuned on ArCH, ArCH classes")]:
-        p = REPO_ROOT / f"pointcloud/methods/{method}/results/{scan}_{classes}/overview.jpg"
-        display(Markdown(f"**{scan}**: {label}"))
-        display(Image(filename=str(p), width=1100)) if p.exists() else print("no overview found:", p)
+for scan, title in [("AgiosSavvas", "Agios Savvas, Nicosia"), ("51_030413_3235_Paphos_56_7_local_1Cm_merged", "Paphos 56-7")]:
+    display(Markdown(f"**{title}**"))
+    display(Image(filename=str(REPO_ROOT / f"docs/figures/own_scans/{scan}.jpg"), width=1100))
 """), md("""
 ## 7. Implementation notes
 

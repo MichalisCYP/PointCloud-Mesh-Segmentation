@@ -57,6 +57,15 @@ Ground truth | SAM 3 | DINO | Utonia, same points, cameras and colours, two oppo
 
 What they show: Utonia follows the ground truth most closely on both modalities; SAM 3 is best on iconic visual elements (domes, minarets, roofs) but leaves large undetermined areas on some buildings (30 Nicolaou) and misses interior vaults on ArCH; DINO confuses roofs with walls/vaults; all three miss elements whose label is a convention rather than an appearance (ANNFASS buttresses labelled as column).
 
+## Own scans: qualitative comparison (no ground truth)
+
+`tools/own_scan_figure.py` renders original colours | SAM 3 | Utonia fine-tuned on ArCH from the same cameras, with
+each method's legend: `docs/figures/own_scans/AgiosSavvas.jpg` and
+`docs/figures/own_scans/51_030413_3235_Paphos_56_7_local_1Cm_merged.jpg`. The Paphos figure adds a cut-away row
+(points below 2.2 m above ground): the fine-tuned model draws the interior room layout (floor, walls, furniture as
+other); SAM 3's outside cameras never see the interiors, which carry labels copied from outside (roof, window,
+door). Outside, SAM 3 is more specific (windows, doors, steps, porch columns) but leaves the garden undetermined.
+
 ## ArCH 5-fold cross-validation (all 17 scenes, folds grouped by site: `pointcloud/datasets/arch/cv_folds.json`)
 
 | Date | Method | OA | mIoU | Notes |

@@ -18,7 +18,8 @@ pointcloud/                        everything for point clouds
 segkit/          shared library: file I/O, rendering, colours, result writing, metrics,
                  and method implementations used by both modalities (segkit/methods/)
 tools/           run_dataset.py, evaluate.py, compare_figure.py, build_notebooks.py, render_result.py,
-                 apply_finetuned.py (fine-tuned model on any scan), points_to_mesh.py, overnight_finetune.ps1
+                 apply_finetuned.py (fine-tuned model on any scan), own_scan_figure.py (qualitative figure
+                 for our own scans), points_to_mesh.py, overnight_finetune.ps1
 envs/            environment setup: sam3/ (main .venv), pointcept/ (PTv3)
 classes/         class lists: arch.json (10), annfass.json (ANNFASS paper, 16)
 data/            inputs (git-ignored): raw/, ground_truth/, archives/
