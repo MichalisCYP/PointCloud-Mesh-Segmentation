@@ -33,12 +33,12 @@ external/        third-party checkouts: sam3/, Pointcept/ (git-ignored)
 2. `envs\sam3\install.bat`, then `.venv\Scripts\hf.exe auth login`.
 3. Segment:
    ```bat
-   mesh\methods\sam3_multiview\segment.bat data\raw\StavrosMisirikou.fbx --classes annfass
-   pointcloud\methods\sam3_multiview\segment.bat data\raw\AgiosSavvas.e57 --classes annfass --zoom 1.8
+   mesh\methods\sam3_multiview\segment.bat data\raw\meshes\StavrosMisirikou.fbx --classes annfass
+   pointcloud\methods\sam3_multiview\segment.bat data\raw\scans\AgiosSavvas.e57 --classes annfass --zoom 1.8
    ```
    Or the Utonia model fine-tuned on ArCH (after `tools\overnight_finetune.ps1` has trained it):
    ```bat
-   .venv-utonia\Scripts\python.exe tools\apply_finetuned.py data\raw\51_030413_3235_Paphos_56_7_local_1Cm_merged.e57
+   .venv-utonia\Scripts\python.exe tools\apply_finetuned.py data\raw\scans\51_030413_3235_Paphos_56_7_local_1Cm_merged.e57
    ```
    Results land in `<mesh|pointcloud>\methods\sam3_multiview\results\<name>_<classes>\`
    (`preview.jpg`, `points_labelled.ply`, and for meshes `mesh_labelled.glb`).

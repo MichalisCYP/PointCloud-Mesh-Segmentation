@@ -1,7 +1,7 @@
 """Qualitative figure for one of our own scans (no ground truth): original colours | SAM 3 | Utonia fine-tuned.
 
-    .venv\\Scripts\\python.exe tools\\own_scan_figure.py data\\raw\\AgiosSavvas.e57
-    .venv\\Scripts\\python.exe tools\\own_scan_figure.py data\\raw\\51_030413_3235_Paphos_56_7_local_1Cm_merged.e57 --cutaway 2.2
+    .venv\\Scripts\\python.exe tools\\own_scan_figure.py data\\raw\\scans\\AgiosSavvas.e57
+    .venv\\Scripts\\python.exe tools\\own_scan_figure.py data\\raw\\scans\\51_030413_3235_Paphos_56_7_local_1Cm_merged.e57 --cutaway 2.2
 
 Rows: two opposite views from above, plus with --cutaway H a view of only the points less than H metres above
 the ground, from higher up, so rooms inside the buildings show. Same points, cameras and zoom in every column.

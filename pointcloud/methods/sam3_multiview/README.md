@@ -3,7 +3,7 @@
 How the method works, all options and limitations: [`segkit/methods/sam3_multiview.md`](../../../segkit/methods/sam3_multiview.md).
 
 ```bat
-pointcloud\methods\sam3_multiview\segment.bat data\raw\AgiosSavvas.e57 --classes annfass --zoom 1.8
+pointcloud\methods\sam3_multiview\segment.bat data\raw\scans\AgiosSavvas.e57 --classes annfass --zoom 1.8
 ```
 
 Point cloud specifics: up to `--max-points` (default 6 M) points are rendered; the rest copy their

@@ -324,7 +324,7 @@ for label, (b, acc) in picks:
 """), md("""
 ## 6. Our own mesh (outside the benchmark)
 
-`data/raw/StavrosMisirikou.fbx` is a low-poly (2,136 faces), textured model of the same mosque from another source.
+`data/raw/meshes/StavrosMisirikou.fbx` is a low-poly (2,136 faces), textured model of the same mosque from another source.
 It was segmented with SAM 3 only, since there is no ground truth for this version. It shows the zero-shot pipeline
 on an arbitrary FBX: Blender conversion, texture colours, and per-class GLB export for Blender.
 """), code("""
@@ -586,8 +586,8 @@ methods use different class lists, so their colours and percentages do not compa
 
 | Scan | File | Points | Size | Notes |
 |---|---|---|---|---|
-| Agios Savvas, Nicosia | `data/raw/AgiosSavvas.e57` | 57.4 M, RGB | 62 m across | building block, exteriors |
-| Paphos 56-7 | `data/raw/51_030413_3235_Paphos_56_7_local_1Cm_merged.e57` | 84.9 M, RGB | 51 × 46 m, 13 m tall | two houses and a garden, **interiors scanned too** |
+| Agios Savvas, Nicosia | `data/raw/scans/AgiosSavvas.e57` | 57.4 M, RGB | 62 m across | building block, exteriors |
+| Paphos 56-7 | `data/raw/scans/51_030413_3235_Paphos_56_7_local_1Cm_merged.e57` | 84.9 M, RGB | 51 × 46 m, 13 m tall | two houses and a garden, **interiors scanned too** |
 
 Neither file has usable normals (Paphos stores some, but they do not match the surfaces), so the fine-tuned model
 uses normals estimated from each point's 16 neighbours.

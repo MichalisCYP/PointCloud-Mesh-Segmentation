@@ -1,6 +1,6 @@
 """Apply a fine-tuned Utonia model (segkit/methods/utonia_finetune.py) to any point cloud, e.g. our own scans.
 
-    .venv-utonia\\Scripts\\python.exe tools\\apply_finetuned.py data\\raw\\AgiosSavvas.e57
+    .venv-utonia\\Scripts\\python.exe tools\\apply_finetuned.py data\\raw\\scans\\AgiosSavvas.e57
         --model pointcloud\\methods\\utonia_finetune\\data\\model_arch_arch.pt --classes arch
 
 Same input as at test time: a fixed random subset of --points points, normalised like the training
