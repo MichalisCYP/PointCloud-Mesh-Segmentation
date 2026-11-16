@@ -1,0 +1,12 @@
+[
+  {"name": "wall",        "prompts": ["wall"],                      "weight": 0.6},
+  {"name": "floor",       "prompts": ["floor"],                     "weight": 0.8},
+  {"name": "ceiling",     "prompts": ["ceiling"],                   "weight": 0.9},
+  {"name": "roof",        "prompts": ["roof"],                      "weight": 0.8},
+  {"name": "door_window", "prompts": ["door", "window"],            "weight": 1.0},
+  {"name": "stairs",      "prompts": ["stairs"],                    "weight": 1.0},
+  {"name": "column",      "prompts": ["column", "pillar"],          "weight": 1.0},
+  {"name": "beam",        "prompts": ["wooden beam"],               "weight": 1.0},
+  {"name": "railing",     "prompts": ["railing", "balustrade"],     "weight": 1.0},
+  {"name": "other",       "prompts": [],                            "weight": 1.0}
+]

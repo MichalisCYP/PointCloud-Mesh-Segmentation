@@ -15,6 +15,7 @@ dependencies = [
     "laspy[lazrs]",
     "pye57",
     "pillow",
+    "ifcopenshell",  # BIM (IFC) ground truth: pointcloud/datasets/paphos_bim
 ]
 
 [tool.setuptools]

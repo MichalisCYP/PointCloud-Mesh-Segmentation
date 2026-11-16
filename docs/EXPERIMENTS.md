@@ -94,3 +94,22 @@ out-of-memory error, ending at 6.4 to 12.8 K. Runner: `tools/overnight_finetune.
 Best method on all three benchmarks. ANNFASS per class vs the Utonia probe: railings 72.9 (20.8), tower 51.1 (10.3),
 stairs 38.8 (9.0), beams 30.8 (5.0), window 48.8 (27.5); buttress and canopy still 0. ArCH official: moldings 46.5
 (17.6), other 42.6 (15.7). ArCH CV: stairs drops to 17.6 (probe 35.4). Single run, seed 0.
+
+## Paphos 56-7 with BIM ground truth (`pointcloud/datasets/paphos_bim`, 2026-11-16)
+
+The two houses' IFC models (`data/raw/ifc/51_030413_3235_Paphos_55.ifc`, `51_030413_1304_Paphos_59.ifc`, one shared
+frame) aligned to the scan automatically: roof-height rotation search, ICP, then height from floors and position from
+walls. Fit (building elements within 10 cm of an 8 M scan sample): Paphos_55 69%, Paphos_59 49%. Scan cut per house
+(footprint + 1.5 m); each point takes the class of the nearest model surface within 5 cm on its visible side
+(classes/bim.json). Labelled: Paphos_59 55% of 34.3 M points, Paphos_55 60% of 32.7 M; the rest (furniture, clutter,
+model/building differences) is not scored. Predictions on the whole scan mapped onto `bim` classes
+(`tools/map_predictions.py`, `pointcloud/datasets/paphos_bim/mapping.json`).
+
+| Method | OA | mIoU | Inside OA | Inside mIoU | Outside OA | Outside mIoU |
+|---|---|---|---|---|---|---|
+| sam3_multiview (zero-shot, ANNFASS classes) | 38.0 | 15.6 | 19.2 | 7.1 | 64.7 | 34.3 |
+| utonia_finetune (ArCH model, ArCH classes) | **62.8** | **29.5** | **61.6** | **18.9** | 64.5 | 29.5 |
+
+Inside = within the roof footprint shrunk by 1 m, roof points excluded. Outside, both methods are level; inside,
+SAM 3 fails (its outside cameras never see the rooms) while the fine-tuned model keeps its accuracy. The fine-tuned
+model calls 86% of ceilings *floor*: ArCH has no flat-ceiling class (only vault), so it has never learned one.

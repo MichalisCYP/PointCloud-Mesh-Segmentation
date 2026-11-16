@@ -1,0 +1,16 @@
+{
+  "_doc": "How each method's class list maps onto classes/bim.json for scoring against the BIM ground truth. A class missing from a list maps to 'other'.",
+  "annfass": {
+    "wall": "wall", "floor": "floor", "roof": "roof", "door": "door_window", "window": "door_window",
+    "shutters": "door_window", "stairs": "stairs", "column": "column", "beams": "beam", "railings": "railing",
+    "arch": "other", "buttress": "other", "canopy": "other", "dome": "other", "ornament": "other", "tower": "other"
+  },
+  "arch": {
+    "wall": "wall", "moldings": "wall", "floor": "floor", "vault": "ceiling", "roof": "roof",
+    "door_window": "door_window", "stairs": "stairs", "column": "column", "arch": "other", "other": "other"
+  },
+  "bim": {
+    "wall": "wall", "floor": "floor", "ceiling": "ceiling", "roof": "roof", "door_window": "door_window",
+    "stairs": "stairs", "column": "column", "beam": "beam", "railing": "railing", "other": "other"
+  }
+}

@@ -1,0 +1,8 @@
+{
+ "_doc": "BIM (IFC) ground truth for the Paphos 56-7 scan, one item per house; all test (no training split).",
+ "train": [],
+ "test": [
+  "51_030413_1304_Paphos_59",
+  "51_030413_3235_Paphos_55"
+ ]
+}
