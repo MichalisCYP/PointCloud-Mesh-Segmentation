@@ -10,13 +10,15 @@ mesh/                              everything for meshes
   datasets/annfass/                ANNFASS benchmark: paper split, label map, ground-truth builder
   methods/sam3_multiview/          run scripts + results/ (ANNFASS buildings, other meshes)
 pointcloud/                        everything for point clouds
-  datasets/                        point-cloud benchmarks (none yet, e.g. ArCH)
-  methods/sam3_multiview/          run scripts + results/ (Agios Savvas, other scans)
-  methods/ptv3_sonata/             Point Transformer V3 + Sonata (supervised; set up, not run)
+  datasets/arch/                    ArCH benchmark: official split, 5-fold CV folds, ground-truth builder
+  methods/<method>/                sam3_multiview, dinov3_probe, utonia_probe, fusion_probe, utonia_finetune;
+                                   results/ also holds our own scans (Agios Savvas, Paphos 56-7)
+  methods/ptv3_sonata/             Point Transformer V3 + Sonata via Pointcept (configs only, not run)
 
 segkit/          shared library: file I/O, rendering, colours, result writing, metrics,
                  and method implementations used by both modalities (segkit/methods/)
-tools/           work on any results: run_dataset.py, evaluate.py, render_result.py, points_to_mesh.py
+tools/           run_dataset.py, evaluate.py, compare_figure.py, build_notebooks.py, render_result.py,
+                 apply_finetuned.py (fine-tuned model on any scan), points_to_mesh.py, overnight_finetune.ps1
 envs/            environment setup: sam3/ (main .venv), pointcept/ (PTv3)
 classes/         class lists: arch.json (10), annfass.json (ANNFASS paper, 16)
 data/            inputs (git-ignored): raw/, ground_truth/, archives/
@@ -32,6 +34,10 @@ external/        third-party checkouts: sam3/, Pointcept/ (git-ignored)
    ```bat
    mesh\methods\sam3_multiview\segment.bat data\raw\StavrosMisirikou.fbx --classes annfass
    pointcloud\methods\sam3_multiview\segment.bat data\raw\AgiosSavvas.e57 --classes annfass --zoom 1.8
+   ```
+   Or the Utonia model fine-tuned on ArCH (after `tools\overnight_finetune.ps1` has trained it):
+   ```bat
+   .venv-utonia\Scripts\python.exe tools\apply_finetuned.py data\raw\51_030413_3235_Paphos_56_7_local_1Cm_merged.e57
    ```
    Results land in `<mesh|pointcloud>\methods\sam3_multiview\results\<name>_<classes>\`
    (`preview.jpg`, `points_labelled.ply`, and for meshes `mesh_labelled.glb`).

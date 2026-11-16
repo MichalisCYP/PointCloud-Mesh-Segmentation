@@ -57,6 +57,17 @@ src = (REPO_ROOT / "segkit/methods/utonia_finetune.py").read_text(encoding="utf-
 display(Markdown("```python\\n" + src + "\\n```"))
 '''
 
+SIG_MD = """
+### How sure are we?
+
+Each method ran once, so the table above could hide luck. Two checks that need no retraining, using one score per
+test {item} (accuracy per {item}, so the means differ slightly from the pooled accuracy above):
+- **95% range:** resample the test {item}s with replacement 10,000 times and see how much the mean moves.
+- **Paired comparison with the best method:** the same {item}s are scored for every method, so we compare them
+  {item} by {item}. A difference whose range excludes 0, and a small Wilcoxon p-value, mean the gap holds across
+  {item}s rather than coming from one or two.
+"""
+
 OTHER_METHODS = """
 ## Other methods we could test
 
@@ -90,7 +101,7 @@ files in the repo when the notebook runs (rebuild with `tools/build_notebooks.py
 2. Benchmark and protocol (ANNFASS)
 3. Methods (what they do, where the code is, how to run)
 4. Quantitative results (per class, per building)
-5. Qualitative results (ground truth vs SAM 3, DINO and Utonia)
+5. Qualitative results (ground truth vs all five methods, and error maps)
 6. Our own mesh (outside the benchmark)
 7. Implementation notes and fixes that changed results
 8. Other methods we could test
@@ -131,6 +142,16 @@ summary
   several of them (railings, beams, shutters), but buttress and canopy stay at zero.
 - **SAM 3 needs no training at all** and still reaches 55% accuracy. It is the option when no
   labelled data exist.
+"""), md(SIG_MD.format(item="building")), code("""
+R.significance_table(evals, "accuracy")
+"""), md("""
+With 10 test buildings the ranges are wide (several points). What the table shows:
+- **Fine-tuning really does beat the frozen Utonia probe:** better on 8 of 10 buildings by 5.1 points on average
+  (range 2.5 to 7.4, p = 0.01). It also clearly beats SAM 3.
+- **Its 2.6-point lead over Fusion is not certain:** the range runs from -1.3 to 6.2 and p = 0.16, even though it is
+  better on 8 of 10 buildings. More test buildings (or a cross-validation, as for ArCH) would be needed to separate
+  them on accuracy. The part IoU gap (38.2 vs 28.8) is larger but is pooled over buildings, so it has no
+  per-building range here.
 """), md("""
 ## 2. Benchmark and protocol
 
@@ -269,14 +290,28 @@ R.resources_table(DATASET, CLASSES)
 """), md("""
 ## 5. Qualitative results
 
-For each test building, rendered from two opposite viewpoints: **ground truth | SAM 3 | DINO | Utonia**, with the
-same points, cameras and colours (`tools/compare_figure.py`; files in `docs/figures/annfass/`). Fusion and the
-fine-tuned model are not in these figures; their previews are in each result folder.
+For each test building, rendered from two opposite viewpoints: **ground truth and all five methods**, with the
+same points, cameras and colours (`tools/compare_figure.py`; files in `docs/figures/annfass/`).
 """), code("""
 display(Image(filename=str(REPO_ROOT / "docs/figures/annfass/legend.png")))
 for b in split["test"]:
     display(Markdown(f"**{b.replace('_', ' ')}**"))
     display(Image(filename=str(REPO_ROOT / f"docs/figures/annfass/{b}.jpg"), width=1100))
+"""), md("""
+### Where the mistakes are: error maps
+
+Same views, but each method's points are coloured **green (right), red (wrong) or grey (undetermined)**. To avoid
+picking flattering examples, the buildings shown are chosen by rule: the best, the median and the worst building for the
+fine-tuned model's accuracy.
+"""), code("""
+ft = evals["utonia_finetune"]
+ranked = sorted(zip(ft["buildings"], (b["accuracy"] for b in ft["per_building"])), key=lambda t: t[1])
+picks = [("worst", ranked[0]), ("median", ranked[len(ranked) // 2]), ("best", ranked[-1])]
+display(Image(filename=str(REPO_ROOT / "docs/figures/annfass/legend_errors.png")))
+for label, (b, acc) in picks:
+    b = b.replace("_annfass", "")
+    display(Markdown(f"**{label}: {b.replace('_', ' ')}** (fine-tuned accuracy {100 * acc:.1f}%)"))
+    display(Image(filename=str(REPO_ROOT / f"docs/figures/annfass/{b}_errors.jpg"), width=1100))
 """), md("""
 **What the figures show**
 - **Utonia** is closest to the ground truth overall, with clean roofs, floors and walls.
@@ -284,6 +319,8 @@ for b in split["test"]:
   (Nicolaou).
 - **DINO** gets the structure, but confuses roofs with walls on some buildings.
 - **Nobody recovers convention-based labels:** the Stavros buttresses that the experts labelled *column*.
+- **Fusion and the fine-tuned model** look like Utonia with fewer mistakes on walls and openings; on Stavros the
+  fine-tuned model still labels part of the dome as roof, where SAM 3 gets it right.
 """), md("""
 ## 6. Our own mesh (outside the benchmark)
 
@@ -350,8 +387,8 @@ files when the notebook runs (rebuild with `tools/build_notebooks.py`).
 2. Benchmark and protocol (ArCH)
 3. Methods (what they do, where the code is, how to run)
 4. Quantitative results (per class, per scene)
-5. Qualitative results (ground truth vs SAM 3, DINO and Utonia)
-6. Our own scan (outside the benchmark)
+5. Qualitative results (ground truth vs all five methods, and error maps)
+6. Our own scans (outside the benchmark)
 7. Implementation notes
 8. Other methods we could test
 9. Limitations and next steps
@@ -497,6 +534,14 @@ Cross-validation is the more reliable comparison: 17 scenes from 9 sites instead
 official split, trust cross-validation. Fine-tuning used 3,000 steps per fold here (5,000 on the official split) to
 fit the overnight run. In cross-validation it is best on OA (78.9) and mIoU (55.2), but stairs fall from 35.4 (probe)
 to 17.6.
+"""), md(SIG_MD.format(item="scene") + """
+This uses the 17 cross-validation scenes; the official split has only 2 test scenes, too few for this check.
+"""), code("""
+R.significance_table(cv, "accuracy") if cv else print("cross-validation results not available yet")
+"""), md("""
+- **Fine-tuning really does beat the frozen Utonia probe:** better on 15 of 17 scenes by 2.8 points (range 1.4 to
+  4.1, p = 0.001), and beats SAM 3 and DINO on every scene.
+- **Its lead over Fusion is borderline:** 1.9 points, range -0.0 to 3.6, p = 0.09, better on 14 of 17 scenes.
 """), md("""
 ### Runtime and GPU memory
 
@@ -507,30 +552,64 @@ R.resources_table(DATASET, CLASSES)
 """), md("""
 ## 5. Qualitative results
 
-Ground truth | SAM 3 | DINO | Utonia, two opposite viewpoints, same points and colours
-(`tools/compare_figure.py`; files in `docs/figures/arch/`). Fusion and the fine-tuned model are not in
-these figures.
+Ground truth and all five methods, two opposite viewpoints, same points and colours
+(`tools/compare_figure.py`; files in `docs/figures/arch/`). All five methods are shown.
 """), code("""
 display(Image(filename=str(REPO_ROOT / "docs/figures/arch/legend.png")))
 for s in split["test"]:
     display(Markdown(f"**{s.replace('_', ' ')}**"))
     display(Image(filename=str(REPO_ROOT / f"docs/figures/arch/{s}.jpg"), width=1100))
 """), md("""
+### Where the mistakes are: error maps
+
+Same views, coloured **green (right), red (wrong) or grey (undetermined)** for each method. Both official test
+scenes are shown.
+"""), code("""
+display(Image(filename=str(REPO_ROOT / "docs/figures/arch/legend_errors.png")))
+for s in split["test"]:
+    display(Markdown(f"**{s.replace('_', ' ')}**"))
+    display(Image(filename=str(REPO_ROOT / f"docs/figures/arch/{s}_errors.jpg"), width=1100))
+"""), md("""
 **What the figures show**
 - **The chapel:** Utonia reproduces the vault (pink) and door/window frames (orange) almost exactly. SAM 3
   adds noise to the right-hand roof and labels the vault *other*. DINO sits in between.
+- **Fusion and the fine-tuned model** are close to Utonia on the chapel; Fusion adds a few vault-coloured specks on
+  the roof.
 - **The portico:** Utonia separates the columns between the arcades. DINO paints part of the roof as vault.
   SAM 3 labels each arcade opening as an *arch*, which is visually plausible but not the experts' convention.
 """), md("""
-## 6. Our own scan (outside the benchmark)
+## 6. Our own scans (outside the benchmark)
 
-`data/raw/AgiosSavvas.e57`: a 57 M-point RGB TLS scan of a building block in Nicosia, segmented zero-shot with SAM 3
-using the ANNFASS class list. There is no ground truth, so this is qualitative only. Roofs, walls, windows, garage
-doors and balcony railings are recognised; about half the points stay undetermined (street, clutter, hidden
-walls).
+Two of our own scans, with no ground truth, so this is a visual check only. Each was run with SAM 3 (zero-shot,
+ANNFASS classes) and with the Utonia model fine-tuned on ArCH (`tools/apply_finetuned.py`, ArCH classes). The two
+methods use different class lists, so their colours and percentages do not compare one to one.
+
+| Scan | File | Points | Size | Notes |
+|---|---|---|---|---|
+| Agios Savvas, Nicosia | `data/raw/AgiosSavvas.e57` | 57.4 M, RGB | 62 m across | building block, exteriors |
+| Paphos 56-7 | `data/raw/51_030413_3235_Paphos_56_7_local_1Cm_merged.e57` | 84.9 M, RGB | 51 × 46 m, 13 m tall | two houses and a garden, **interiors scanned too** |
+
+Neither file has usable normals (Paphos stores some, but they do not match the surfaces), so the fine-tuned model
+uses normals estimated from each point's 16 neighbours.
+
+**Agios Savvas**
+- *SAM 3:* roofs, walls, windows, garage doors and balcony railings are recognised; 54% of points stay undetermined.
+- *Fine-tuned:* every point gets a class; pitched roofs, walls, street (floor) and the window/door pattern are right,
+  but many flat roofs and terraces become *floor*, courtyards are mostly *other*, and there are stray *vault* patches.
+
+**Paphos 56-7**
+- *SAM 3:* roofs, walls, windows, doors, porch columns and front steps are clean from outside; 28% undetermined
+  (garden, vegetation). Its 29% *roof* is inflated: 53% of the points are never seen by its outside cameras and copy
+  their nearest neighbour, so the house interiors under the roofs become *roof*.
+- *Fine-tuned:* roofs, walls, windows and the ground are right outside, garden objects are *other*, and the interiors
+  are labelled from their shape (mostly wall and floor). Chimneys come out as *column*.
 """), code("""
-p = REPO_ROOT / "pointcloud/methods/sam3_multiview/results/AgiosSavvas_annfass/overview.jpg"
-display(Image(filename=str(p), width=1100)) if p.exists() else print("no overview found")
+for scan in ["AgiosSavvas", "51_030413_3235_Paphos_56_7_local_1Cm_merged"]:
+    for method, classes, label in [("sam3_multiview", "annfass", "SAM 3, ANNFASS classes"),
+                                   ("utonia_finetune", "arch", "Utonia fine-tuned on ArCH, ArCH classes")]:
+        p = REPO_ROOT / f"pointcloud/methods/{method}/results/{scan}_{classes}/overview.jpg"
+        display(Markdown(f"**{scan}**: {label}"))
+        display(Image(filename=str(p), width=1100)) if p.exists() else print("no overview found:", p)
 """), md("""
 ## 7. Implementation notes
 
