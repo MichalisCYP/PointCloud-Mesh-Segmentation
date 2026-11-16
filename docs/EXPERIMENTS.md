@@ -107,9 +107,12 @@ model/building differences) is not scored. Predictions on the whole scan mapped 
 
 | Method | OA | mIoU | Inside OA | Inside mIoU | Outside OA | Outside mIoU |
 |---|---|---|---|---|---|---|
-| sam3_multiview (zero-shot, ANNFASS classes) | 38.0 | 15.6 | 19.2 | 7.1 | 64.7 | 34.3 |
+| sam3_multiview (zero-shot, ANNFASS classes) | 38.0 | 15.6 | 19.2 | 6.9 | 64.7 | 32.7 |
 | utonia_finetune (ArCH model, ArCH classes) | **62.8** | **29.5** | **61.6** | **18.9** | 64.5 | 29.5 |
 
-Inside = within the roof footprint shrunk by 1 m, roof points excluded. Outside, both methods are level; inside,
+Inside = within the roof footprint shrunk by 1 m, roof points excluded (`tools/score_regions.py`; undetermined predictions count as wrong). Outside, both methods are level; inside,
 SAM 3 fails (its outside cameras never see the rooms) while the fine-tuned model keeps its accuracy. The fine-tuned
 model calls 86% of ceilings *floor*: ArCH has no flat-ceiling class (only vault), so it has never learned one.
+
+Figures: `docs/figures/paphos_bim/<house>.jpg` (`tools/bim_figure.py`): scan colours, BIM ground truth, SAM 3, fine-tuned;
+outside and ground-floor cut-away by class, then right / wrong.

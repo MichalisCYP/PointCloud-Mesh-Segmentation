@@ -615,6 +615,52 @@ for scan, title in [("AgiosSavvas", "Agios Savvas, Nicosia"), ("51_030413_3235_P
     display(Markdown(f"**{title}**"))
     display(Image(filename=str(REPO_ROOT / f"docs/figures/own_scans/{scan}.jpg"), width=1100))
 """), md("""
+### Paphos 56-7 scored against the BIM models
+
+The two houses have IFC models (`data/raw/ifc/`), so this scan also has ground truth
+(`pointcloud/datasets/paphos_bim/prepare.py`):
+
+1. **Align** both models to the scan automatically (they share one coordinate frame): rotation and position from
+   the roofs, then ICP, then height from the floors and horizontal position from the walls.
+2. **Split** the scan into the two houses by each model's footprint (plus 1.5 m for eaves); the garden is left out.
+3. **Label** every point with the type of the nearest model surface within 5 cm on whose visible side it lies
+   (so floor points are not given the ceiling of a thin slab's underside). Classes: `classes/bim.json` (wall,
+   floor, ceiling, roof, door/window, stairs, column, beam, railing, other). Points further from the model
+   (furniture, clutter, anything not modelled) are not scored: 55% (large house) and 60% (small house) get a label.
+4. **Score** each method's whole-scan prediction after mapping its classes onto these
+   (`pointcloud/datasets/paphos_bim/mapping.json`, e.g. ArCH vault -> ceiling; `tools/map_predictions.py`), overall
+   and inside / outside (`tools/score_regions.py`: inside = within the roof footprint shrunk by 1 m, roof excluded).
+"""), code("""
+al = json.loads((REPO_ROOT / "data/ground_truth/paphos_bim/alignment.json").read_text())
+display(pd.DataFrame({m: {"building elements within 10 cm of the scan": f"{100 * v['fit_building_elements_vs_8M_scan_sample']['within_10cm']:.0f}%",
+                          "within 20 cm": f"{100 * v['fit_building_elements_vs_8M_scan_sample']['within_20cm']:.0f}%"}
+                      for m, v in al["models"].items()}).T)
+rows = []
+for m in ["sam3_multiview", "utonia_finetune"]:
+    base = REPO_ROOT / f"pointcloud/methods/{m}/results"
+    e = json.loads((base / "eval_paphos_bim_bim.json").read_text())
+    r = json.loads((base / "eval_paphos_bim_bim_regions.json").read_text())
+    rows.append({"method": R.METHODS[m][0], "OA": 100 * e["accuracy"], "mIoU": 100 * e["part_iou"],
+                 "inside OA": 100 * r["inside"]["accuracy"], "inside mIoU": 100 * r["inside"]["miou"],
+                 "outside OA": 100 * r["outside"]["accuracy"], "outside mIoU": 100 * r["outside"]["miou"]})
+pd.DataFrame(rows).set_index("method").round(1)
+"""), md("""
+- **Outside, the two methods are level** (about 65% accuracy).
+- **Inside, SAM 3 fails** (19%): its cameras are all outside, so the rooms carry labels copied from outside.
+  **The fine-tuned model keeps its accuracy inside** (62%).
+- **The fine-tuned model calls 86% of ceilings *floor*:** ArCH has no flat-ceiling class (only vault), so it never
+  learned one. Interior classes in the training data would fix this.
+- **Caveats:** BIM is a model, not a survey; the large house's model fits the scan less well (49% vs 69% of
+  building elements within 10 cm), so some "errors" there may be the model's. Two houses, one run per method.
+
+Figures (`tools/bim_figure.py`): scan colours, BIM ground truth, SAM 3, fine-tuned; rows: outside and ground-floor
+cut-away by class, then the same as right (green) / wrong (red) maps; pale grey = not scored.
+"""), code("""
+display(Image(filename=str(REPO_ROOT / "docs/figures/paphos_bim/legend.png")))
+for item, title in [("51_030413_3235_Paphos_55", "Paphos 55 (small house)"), ("51_030413_1304_Paphos_59", "Paphos 59 (large house)")]:
+    display(Markdown(f"**{title}**"))
+    display(Image(filename=str(REPO_ROOT / f"docs/figures/paphos_bim/{item}.jpg"), width=1100))
+"""), md("""
 ## 7. Implementation notes
 
 | Topic | Note |
