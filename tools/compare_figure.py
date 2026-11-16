@@ -6,7 +6,8 @@
 Same points, cameras and colours for every column (two viewpoints per item, one row each).
 Meshes: points sampled on the ground-truth mesh, coloured by each method's per-face labels.
 Point clouds: a fixed subset of the scan's points, coloured by each method's per-point labels.
-Writes docs/figures/<dataset>/<item>.jpg and docs/figures/<dataset>/legend.png.
+Writes docs/figures/<dataset>/<item>.jpg (class colours), docs/figures/<dataset>/<item>_errors.jpg
+(each method's points coloured right / wrong / undetermined) and the two legends.
 """
 import argparse
 import json
@@ -22,7 +23,19 @@ from segkit.io import load_mesh, read_point_cloud, sample_mesh
 from segkit.labels import colors_for
 from segkit.render import make_cameras, point_spacing, render
 
-METHODS = [("sam3_multiview", "SAM 3 (zero-shot)"), ("dinov3_probe", "DINO + classifier"), ("utonia_probe", "Utonia + classifier")]
+METHODS = [("sam3_multiview", "SAM 3 (zero-shot)"), ("dinov3_probe", "DINO + classifier"), ("utonia_probe", "Utonia + classifier"),
+           ("fusion_probe", "Fusion + classifier"), ("utonia_finetune", "Utonia fine-tuned")]
+# error maps: right / wrong / predicted undetermined; points without a ground-truth label are pale
+ERR_COLORS = {"right": (46, 160, 67), "wrong": (215, 48, 39), "undetermined": (150, 150, 150), "no label": (230, 230, 230)}
+
+
+def error_colors(pred, gt):
+    rgb = np.empty((len(gt), 3), np.uint8)
+    rgb[:] = ERR_COLORS["wrong"]
+    rgb[pred == gt] = ERR_COLORS["right"]
+    rgb[pred < 0] = ERR_COLORS["undetermined"]
+    rgb[gt < 0] = ERR_COLORS["no label"]
+    return rgb
 
 
 def face_labels(path):
@@ -79,16 +92,20 @@ def main():
         spacing = point_spacing(pts)
         cams = make_cameras(pts, "orbit", 50.0, 4, zoom=args.zoom, elevations=(30,))[0::2]  # two opposite views
         T, top = args.tile, 40
-        fig = Image.new("RGB", (T * len(cols), top + T * len(cams)), "white")
-        d = ImageDraw.Draw(fig)
-        for c, (title, lab) in enumerate(cols):
-            d.text((c * T + 12, 6), title, fill="black", font=head)
-            rgb_t = torch.as_tensor(colors_for(lab), device="cuda")
-            for r, cam in enumerate(cams):
-                img, _ = render(xyz_t, rgb_t, cam, T, spacing)
-                fig.paste(Image.fromarray(img), (c * T, top + r * T))
-        fig.save(out_dir / f"{item}.jpg", quality=90)
-        print(f"{item}: {len(cols) - 1} methods -> {out_dir / (item + '.jpg')}", flush=True)
+        gt_lab = cols[0][1]
+        for suffix, panels in [("", [(t, colors_for(l)) for t, l in cols]),
+                               ("_errors", [(cols[0][0], colors_for(gt_lab))] +
+                                [(t, error_colors(l, gt_lab)) for t, l in cols[1:]])]:
+            fig = Image.new("RGB", (T * len(panels), top + T * len(cams)), "white")
+            d = ImageDraw.Draw(fig)
+            for c, (title, rgb) in enumerate(panels):
+                d.text((c * T + 12, 6), title, fill="black", font=head)
+                rgb_t = torch.as_tensor(rgb, device="cuda")
+                for r, cam in enumerate(cams):
+                    img, _ = render(xyz_t, rgb_t, cam, T, spacing)
+                    fig.paste(Image.fromarray(img), (c * T, top + r * T))
+            fig.save(out_dir / f"{item}{suffix}.jpg", quality=90)
+        print(f"{item}: {len(cols) - 1} methods -> {out_dir / (item + '.jpg')} (+ _errors.jpg)", flush=True)
 
     allnames = names + ["undetermined"]
     leg = Image.new("RGB", (260, 12 + 32 * len(allnames)), "white")
@@ -99,6 +116,13 @@ def main():
         d.rectangle([12, y, 40, y + 24], fill=col, outline="black")
         d.text((50, y), n, fill="black", font=font(22))
     leg.save(out_dir / "legend.png")
+    leg = Image.new("RGB", (260, 12 + 32 * len(ERR_COLORS)), "white")
+    d = ImageDraw.Draw(leg)
+    for i, (n, col) in enumerate(ERR_COLORS.items()):
+        y = 12 + 32 * i
+        d.rectangle([12, y, 40, y + 24], fill=col, outline="black")
+        d.text((50, y), n, fill="black", font=font(22))
+    leg.save(out_dir / "legend_errors.png")
 
 
 if __name__ == "__main__":

@@ -61,6 +61,34 @@ def per_item_table(evals, key="accuracy", strip=""):
                          for m, e in evals.items()}, index=items)
 
 
+def significance_table(evals, key="accuracy", n_boot=10_000, seed=0):
+    """How sure are we? Uses the per-item scores (one value per test building / scene), no retraining.
+
+    For each method: mean per-item score with a 95% bootstrap range (resampling test items), then a paired
+    comparison with the best method on the same items: mean difference, its 95% bootstrap range, on how many
+    items it is better, and a Wilcoxon signed-rank p-value. A range that excludes 0 / a small p-value means the
+    gap is consistent across items rather than driven by one or two of them.
+    """
+    from scipy.stats import wilcoxon
+    scores = {m: 100 * np.array([b[key] for b in e["per_building"]]) for m, e in evals.items()}
+    n = len(next(iter(scores.values())))
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n, size=(n_boot, n))
+    best = max(scores, key=lambda m: scores[m].mean())
+    rows = []
+    for m, s in scores.items():
+        lo, hi = np.percentile(s[idx].mean(1), [2.5, 97.5])
+        row = {"method": METHODS[m][0], "mean per item": round(s.mean(), 1), "95% range": f"{lo:.1f} to {hi:.1f}"}
+        if m != best:
+            d = scores[best] - s
+            dlo, dhi = np.percentile(d[idx].mean(1), [2.5, 97.5])
+            p = wilcoxon(d).pvalue if np.any(d != 0) else 1.0
+            row.update({f"{METHODS[best][0]} better by": round(d.mean(), 1), "difference 95% range": f"{dlo:.1f} to {dhi:.1f}",
+                        "items where it is better": f"{int((d > 0).sum())} of {n}", "Wilcoxon p": round(float(p), 3)})
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("method").fillna("")
+
+
 def grouped_hbar(table, title, xlabel, reference=None, reference_label=None, height_per_row=0.42):
     """Horizontal grouped bars: one group per row of `table`, one bar per method column."""
     n_rows, n_cols = table.shape
