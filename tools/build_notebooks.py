@@ -31,17 +31,43 @@ from segkit.classes import class_names, load_classes
 pd.set_option("display.precision", 1)
 """
 
+FINETUNE = """
+### M5 · Utonia fine-tuned end to end (supervised) · `segkit/methods/utonia_finetune.py`
+Same inputs, normalisation, feature read-out and classifier head as M2, but the **encoder is trained too**:
+1. Each training step takes one training item, draws the same number of points used at test time (so the point
+   density matches), then a sphere crop of neighbouring points around a random point.
+2. Augmentation: random rotation about the vertical axis, mirror flip, scale 0.9 to 1.1, small position jitter,
+   colour jitter.
+3. Loss: the same class-weighted cross-entropy as the probes. AdamW, learning rate 1e-4 for the encoder and 1e-3
+   for the head, weight decay 0.02, 200 warm-up steps then cosine decay, gradient clipping at 1.0, fp16 mixed
+   precision, 2 crops per update.
+4. Fixed length, no early stopping and no validation on test: 5,000 steps on the official splits, 3,000 steps per
+   fold in cross-validation (about 1.1 s per step).
+5. Prediction uses the whole test item (200 K points per ArCH scene, 120 K per ANNFASS building), like the probes.
+
+**Memory limit.** Without FlashAttention on this GPU, training only fits small crops: the run started at 16 K points
+(ArCH) or 10 K (ANNFASS) and shrank by 20% each time it ran out of memory, ending at 6 to 13 K points. Larger crops
+(on a GPU with FlashAttention) give the model more context and may improve the results further.
+"""
+
+FINETUNE_CODE = '''
+display(Markdown("**Fine-tuning code** (`segkit/methods/utonia_finetune.py`, shown in full; entry points: "
+                 "`mesh/methods/utonia_finetune/segment.py`, `pointcloud/methods/utonia_finetune/segment.py`)"))
+src = (REPO_ROOT / "segkit/methods/utonia_finetune.py").read_text(encoding="utf-8")
+display(Markdown("```python\\n" + src + "\\n```"))
+'''
+
 OTHER_METHODS = """
 ## Other methods we could test
 
-Ordered by how much we expect them to add. (The DINO + Utonia **fusion** suggested earlier is now included above as a fourth method.) "Effort" assumes the current repo (shared renderer,
+Ordered by how much we expect them to add. (The DINO + Utonia **fusion** and **Utonia fine-tuned end to end** are now included above.) "Effort" assumes the current repo (shared renderer,
 classifier, scoring and runners already exist).
 
 | Method | Type | Why | Effort |
 |---|---|---|---|
 | **SAM 3 multi-view, improved**: fill undetermined points, vote per face/region, per-class prompts | zero-shot | undetermined points count as errors; speckle at boundaries | ~1 day |
 | **DINOv3** instead of DINOv2 (same probe) | supervised | newer backbone; access request pending on Hugging Face | rerun only |
-| **Utonia / PTv3 fully fine-tuned** (Pointcept) | supervised | the probe keeps the encoder frozen; full fine-tuning usually adds several points | hours of GPU per run |
+| **Fine-tuning with larger crops** (GPU with FlashAttention) | supervised | crops of 6 to 13 K points limit the context the fine-tuned model sees | one overnight run |
 | **Sonata / Concerto** probes (Pointcept, PTv3 family) | supervised | earlier members of Utonia's family, for an ablation | rerun with another checkpoint |
 | **P3-SAM / PartField parts + SAM 3 names** | zero-shot hybrid | whole-element parts from geometry, named by SAM 3 | 1-2 days (mesh only) |
 | **Grounded-SAM 2**, **SigLIP 2 dense matching** | zero-shot | predecessors / alternatives to SAM 3 for a zero-shot comparison | hours each |
@@ -64,7 +90,7 @@ files in the repo when the notebook runs (rebuild with `tools/build_notebooks.py
 2. Benchmark and protocol (ANNFASS)
 3. Methods (what they do, where the code is, how to run)
 4. Quantitative results (per class, per building)
-5. Qualitative results (ground truth vs the three methods)
+5. Qualitative results (ground truth vs SAM 3, DINO and Utonia)
 6. Our own mesh (outside the benchmark)
 7. Implementation notes and fixes that changed results
 8. Other methods we could test
@@ -94,14 +120,15 @@ summary
 """), md("""
 **Reading the table**
 
-- **Fusion (DINO + Utonia features, one classifier) is the best method and beats the paper on all three
-  metrics:** 70.7 accuracy, 37.5 shape IoU, 28.8 part IoU (paper: 68.5 / 24.8 / 28.0). Appearance and geometry are
-  complementary on textured meshes.
-- **Utonia + classifier alone** is level with the paper on accuracy. It is a frozen, publicly available encoder plus
-  a small classifier trained on the same 20 buildings.
-- **All three methods beat the paper on shape IoU**, i.e. they do better per building on average.
-- **Part IoU stays below the paper for the three single-feature methods.** Rare, convention-defined classes (buttress,
-  canopy, beams, ornament, railings) score near zero, and part IoU weighs them as much as walls.
+- **Utonia fine-tuned end to end is the best method:** 73.1 accuracy, 45.3 shape IoU, 38.2 part IoU, about 10
+  points above the paper on part IoU (paper: 68.5 / 24.8 / 28.0). It is trained on the same 20 buildings.
+- **Fusion (frozen DINO + Utonia features, one classifier)** is the best of the frozen-feature methods and also beats
+  the paper on all three metrics: 70.7 / 37.5 / 28.8. Appearance and geometry are complementary on textured meshes.
+- **Utonia + classifier alone** is level with the paper on accuracy, with a frozen encoder.
+- **Every method beats the paper on shape IoU**, i.e. they do better per building on average.
+- **Part IoU stays below the paper for the three single-feature probes.** Rare, convention-defined classes (buttress,
+  canopy, beams, ornament, railings) score near zero, and part IoU weighs them as much as walls. Fine-tuning lifts
+  several of them (railings, beams, shutters), but buttress and canopy stay at zero.
 - **SAM 3 needs no training at all** and still reaches 55% accuracy. It is the option when no
   labelled data exist.
 """), md("""
@@ -135,7 +162,7 @@ accuracy (dominated by large classes) and part IoU (all classes equal) tell diff
 """), md("""
 ## 3. Methods
 
-All three methods share the same building blocks in `segkit/`:
+All methods share the same building blocks in `segkit/`:
 - **Rendering:** `segkit/render.py`, a GPU point-splatting renderer with a z-buffer that records which 3D point
   each pixel shows. It provides 36 orbit cameras: 12 directions × 3 elevations.
 - **Reading data:** `segkit/io.py` reads FBX through Blender, plus GLB, OBJ and PLY.
@@ -171,17 +198,21 @@ Motivated by the per-class results: DINO is strong on towers/domes/ornament, Uto
 2. Upsample the features to every point and train the same MLP as M3.
 3. Utonia runs natively on Windows in its own environment (`.venv-utonia`): we replaced its `torch_scatter`
    dependency with PyTorch's built-in segment reduce (`segkit/torch_scatter_shim.py`, numerically identical).
-
+""" + FINETUNE + """
 **How to run** (from the repo root):
 ```bat
 .venv\\Scripts\\python.exe tools\\run_dataset.py --method sam3_multiview --dataset annfass --classes annfass -- --save-views
 .venv\\Scripts\\python.exe mesh\\methods\\dinov3_probe\\segment.py
 .venv-utonia\\Scripts\\python.exe mesh\\methods\\utonia_probe\\segment.py
-:: or all three in sequence:
+.venv-utonia\\Scripts\\python.exe mesh\\methods\\utonia_finetune\\segment.py --steps 5000 --crop 10000   :: about 2 h
+:: or the first three in sequence:
 powershell -File tools\\run_benchmark.ps1 -Dataset annfass -Classes annfass -Sam3Args ""
+:: fine-tuning on all benchmarks overnight:
+powershell -File tools\\overnight_finetune.ps1
 ```
-"""), code("""
-keep = ["backbone", "points", "train_points", "views", "render_size", "azimuths", "threshold", "min_score", "hidden", "epochs", "lr"]
+"""), code(FINETUNE_CODE), code("""
+keep = ["backbone", "points", "train_points", "views", "render_size", "azimuths", "threshold", "min_score", "hidden", "epochs", "lr",
+        "steps", "crop", "lr_enc", "lr_head", "weight_decay"]
 rows = {}
 for m in evals:
     s = R.run_settings(m, "mesh", f"{split['test'][0]}_{CLASSES}")
@@ -201,6 +232,9 @@ pc
   ornament (DINO).
 - **Hard for everyone:** buttress, canopy, beams, railings and shutters. They are rare and thin, and their
   labels are conventions (e.g. buttresses labelled *column*).
+- **Fine-tuning helps most on these weak classes:** compared with the frozen Utonia probe, railings rise from 20.8
+  to 72.9, tower from 10.3 to 51.1, stairs from 9.0 to 38.8, beams from 5.0 to 30.8 and window from 27.5 to 48.8.
+  Buttress and canopy stay at 0.
 
 ### Per building
 """), code("""
@@ -236,7 +270,8 @@ R.resources_table(DATASET, CLASSES)
 ## 5. Qualitative results
 
 For each test building, rendered from two opposite viewpoints: **ground truth | SAM 3 | DINO | Utonia**, with the
-same points, cameras and colours (`tools/compare_figure.py`; files in `docs/figures/annfass/`).
+same points, cameras and colours (`tools/compare_figure.py`; files in `docs/figures/annfass/`). Fusion and the
+fine-tuned model are not in these figures; their previews are in each result folder.
 """), code("""
 display(Image(filename=str(REPO_ROOT / "docs/figures/annfass/legend.png")))
 for b in split["test"]:
@@ -276,14 +311,16 @@ display(Image(filename=str(p), width=900)) if p.exists() else print("no preview 
 
 - **One configuration per method, no tuning.** Hyper-parameters were fixed before seeing test scores; a
   validation split (4 of the 20 training buildings) would allow tuning without touching the test set.
-- **Frozen encoders.** DINO and Utonia are probes: only a small classifier is trained. Full fine-tuning
-  (as in the paper) would likely improve both.
-- **Sampling resolution.** Utonia used 80 K points per building for speed; thin elements may need more.
+- **Small training crops for fine-tuning.** Without FlashAttention, the fine-tuned model trained on crops of 6 to 10 K
+  points of each building, so it sees little context at a time.
+- **Single runs.** Every result is one run with seed 0; differences of a point or two between methods may be noise.
+- **Sampling resolution.** The Utonia probe used 80 K points per building for speed; thin elements may need more.
 - **DINOv2 instead of DINOv3**, until the Hugging Face access request is approved.
 - **Label conventions.** Part IoU is dominated by rare classes whose definitions are conventions; a per-class
   analysis matters more than one average.
 
-**Most promising next steps:** fine-tune the fused model end to end, and try DINOv3 in the fusion once access is granted.
+**Most promising next steps:** fine-tune with larger crops on a GPU with FlashAttention, fine-tune the fused
+(DINO + Utonia) model end to end, and try DINOv3 once access is granted.
 """), md("""
 ## Reproducibility: environment
 
@@ -313,7 +350,7 @@ files when the notebook runs (rebuild with `tools/build_notebooks.py`).
 2. Benchmark and protocol (ArCH)
 3. Methods (what they do, where the code is, how to run)
 4. Quantitative results (per class, per scene)
-5. Qualitative results (ground truth vs the three methods)
+5. Qualitative results (ground truth vs SAM 3, DINO and Utonia)
 6. Our own scan (outside the benchmark)
 7. Implementation notes
 8. Other methods we could test
@@ -341,16 +378,18 @@ summary
 """), md("""
 **Reading the table**
 
-- **Utonia + classifier is by far the best**: about 81% OA, and mIoU level with the best published ArCH result we
-  found. That paper's split and protocol may differ, so treat the comparison as indicative.
+- **Utonia fine-tuned end to end is the best method:** 85.3% OA and 64.9 mIoU, about 9 points of mIoU above both
+  the frozen Utonia probe (56.5) and the best published ArCH result we found (DSC-Net, 55.8). That paper's split and
+  protocol may differ, so treat the comparison as indicative.
+- **Utonia + classifier (frozen encoder)** is the best of the probes: about 81% OA, mIoU level with DSC-Net.
 - **The image-based methods fall behind on point clouds.** Many ArCH scenes are interiors or porticoes whose
   vaults and floors are hard to see from rendered viewpoints, and scan colours are less informative than
   photo textures.
 - **SAM 3 still needs no training** and is excellent on roofs.
 - **Fusion (DINO + Utonia) does not beat Utonia on point clouds:** official split 81.5 OA / 53.9 mIoU vs 81.1 / 56.5;
   cross-validation 75.8 / 51.4 vs 76.1 / 51.9. Here geometry carries the result; scan colours add little.
-- **Cross-validation over all 17 scenes (section 4) confirms the ranking** with lower, more realistic numbers
-  (Utonia 76.1 OA / 51.9 mIoU).
+- **Cross-validation over all 17 scenes (section 4) confirms the ranking** with lower, more realistic numbers:
+  Utonia fine-tuned 78.9 OA / 55.2 mIoU, the Utonia probe 76.1 / 51.9.
 """), md("""
 ## 2. Benchmark and protocol
 
@@ -375,7 +414,7 @@ fig, share = R.class_distribution(GT, split["test"], "point_counts", names, "How
 """), md("""
 ## 3. Methods
 
-The same three methods as for meshes, sharing all code in `segkit/`. For point clouds:
+The same methods as for meshes, sharing all code in `segkit/`. For point clouds:
 - **Inputs:** the methods use the scan's own points, colours and normals instead of surface samples.
 - **Spreading predictions:** the supervised methods predict on a fixed random subset of each scan, then give
   every point the label of its nearest predicted point (`segkit/probe.py`).
@@ -395,13 +434,15 @@ Both feature sets on the same 200 K points per scene, concatenated, same classif
 ### M2 · Utonia features + classifier · `segkit/methods/utonia_probe.py` + `segkit/probe.py`
 1. Frozen Utonia encoder on 200 K points per scene (position, colour, scan normals).
 2. The same MLP as M3. The whole ArCH run (15 train + 2 test scenes) takes about 3 minutes.
-
+""" + FINETUNE + """
 **How to run** (from the repo root):
 ```bat
 .venv\\Scripts\\python.exe pointcloud\\datasets\\arch\\prepare.py
-powershell -File tools\\run_benchmark.ps1 -Dataset arch -Classes arch       :: all three methods + scoring
+powershell -File tools\\run_benchmark.ps1 -Dataset arch -Classes arch       :: first three methods + scoring
+.venv-utonia\\Scripts\\python.exe pointcloud\\methods\\utonia_finetune\\segment.py --steps 5000        :: about 1.5 h
+.venv-utonia\\Scripts\\python.exe pointcloud\\methods\\utonia_finetune\\segment.py --cv --steps 3000   :: about 5 h
 ```
-"""), md("""
+"""), code(FINETUNE_CODE), md("""
 ## 4. Quantitative results
 
 ### Per class
@@ -414,6 +455,8 @@ pc
 - **Mouldings** and **other** remain hard for everyone. They are thin, varied and partly defined by convention.
 - **SAM 3** gets roofs (80) but nearly misses vaults and floors. They are seen from below or inside, where the
   orbit renders are poor.
+- **Fine-tuning** gains most on mouldings (17.6 to 46.5), *other* (15.7 to 42.6), column and arch compared with the
+  frozen Utonia probe. Door/window and stairs drop slightly.
 
 ### Per scene
 """), code("""
@@ -451,7 +494,9 @@ else:
     print("cross-validation results not available yet")
 """), md("""
 Cross-validation is the more reliable comparison: 17 scenes from 9 sites instead of 2. Where it disagrees with the
-official split, trust cross-validation.
+official split, trust cross-validation. Fine-tuning used 3,000 steps per fold here (5,000 on the official split) to
+fit the overnight run. In cross-validation it is best on OA (78.9) and mIoU (55.2), but stairs fall from 35.4 (probe)
+to 17.6.
 """), md("""
 ### Runtime and GPU memory
 
@@ -463,7 +508,8 @@ R.resources_table(DATASET, CLASSES)
 ## 5. Qualitative results
 
 Ground truth | SAM 3 | DINO | Utonia, two opposite viewpoints, same points and colours
-(`tools/compare_figure.py`; files in `docs/figures/arch/`).
+(`tools/compare_figure.py`; files in `docs/figures/arch/`). Fusion and the fine-tuned model are not in
+these figures.
 """), code("""
 display(Image(filename=str(REPO_ROOT / "docs/figures/arch/legend.png")))
 for s in split["test"]:
@@ -495,21 +541,18 @@ display(Image(filename=str(p), width=1100)) if p.exists() else print("no overvie
 | Large scenes | 2–21 M points: methods work on a subset (200–300 K, or 6 M for SAM 3) and spread labels by nearest neighbour; scoring uses all points |
 | E57 scans | multiple scans merged with their poses; RGB, or intensity as grey (`segkit/io.py`) |
 | Undetermined points | points seen but never detected are not forced into a class (they count as errors in OA/mIoU) |
-"""), md(OTHER_METHODS + """
-**Point-cloud specific:** **5-fold cross-validation** over all 17 ArCH scenes (as in several heritage
-papers) would give much more robust numbers than the 2 official test scenes. It is cheap for the
-supervised probes (minutes) and about 1.5 h for SAM 3.
-"""), md("""
+"""), md(OTHER_METHODS), md("""
 ## 9. Limitations and next steps
 
-- **Only 2 test scenes.** This is the official split, but two buildings are a small basis. Cross-validation is the
-  first thing to add.
+- **Only 2 test scenes in the official split**, which is why the 5-fold cross-validation above matters more.
 - **Published comparisons are indicative**, because protocols differ between ArCH papers.
-- **Frozen encoders, one configuration each, no tuning on a validation split.**
+- **One configuration each, no tuning on a validation split, and single runs (seed 0).**
+- **Small training crops for fine-tuning** (8 to 13 K points) because there is no FlashAttention on this GPU.
 - **SAM 3 camera placement.** Interior and vault-heavy scenes need cameras inside the spaces; the current
   "inside" mode uses a single central position.
 
-**Most promising next steps:** cross-validation, DINO + Utonia fusion, and Utonia fully fine-tuned.
+**Most promising next steps:** fine-tune with larger crops on a GPU with FlashAttention, and fine-tune the fused
+(DINO + Utonia) model end to end.
 """), md("""
 ## Reproducibility: environment
 

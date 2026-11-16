@@ -24,3 +24,4 @@ weights/
 # run logs
 */methods/*.log
 */methods/*.err
+*/methods/*.out

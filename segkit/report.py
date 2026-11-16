@@ -17,6 +17,7 @@ METHODS = {  # folder -> (label, colour)  fixed order, never re-ordered by rank
     "dinov3_probe": ("DINO + classifier", "#eb6834"),
     "utonia_probe": ("Utonia + classifier", "#1baf7a"),
     "fusion_probe": ("Fusion: DINO + Utonia + classifier", "#eda100"),
+    "utonia_finetune": ("Utonia fine-tuned", "#7b4fc9"),
 }
 REFERENCE_COLOR = "#52514e"
 INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e6e5e1"
@@ -167,8 +168,10 @@ def resources_table(dataset, classes, tags=("", "_cv")):
             p = results_dir(m, modality) / f"resources_{dataset}_{classes}{tag}.json"
             if p.exists():
                 r = json.loads(p.read_text(encoding="utf-8-sig"))
+                train_min = sum(f.get("train_minutes", 0) for f in r.get("folds", [])) or None
                 rows.append({"method": METHODS[m][0], "run": "official split" if not tag else "cross-validation",
-                             "total minutes": r.get("total_minutes"), "feature extraction s/item": r.get("feature_seconds_per_item"),
+                             "total minutes": r.get("total_minutes"), "of which training (min)": train_min,
+                             "feature extraction s/item": r.get("feature_seconds_per_item", r.get("test_seconds_per_item")),
                              "peak GPU memory (GB)": r.get("peak_vram_gb"), "points/item": r.get("points_per_item")})
         runs = [json.loads(Path(f).read_text(encoding="utf-8-sig")) for f in glob.glob(str(results_dir(m, modality) / f"*_{classes}*" / "run.json"))]
         timed = [r for r in runs if r.get("seconds") and r.get("method") == "sam3_multiview"]

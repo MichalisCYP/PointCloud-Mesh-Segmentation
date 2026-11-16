@@ -65,3 +65,20 @@ What they show: Utonia follows the ground truth most closely on both modalities;
 
 Confusion matrices for all official runs are stored in the eval JSON files and plotted in the notebooks.
 SAM 3 rerun check (building 14, NumPy 2 vs 1 environment): 91.9% of point labels identical (GPU nondeterminism on borderline points), score unchanged (67.9 vs 68.0 accuracy).
+
+## Utonia fine-tuned end to end (`segkit/methods/utonia_finetune.py`, overnight run 2026-11-13)
+
+Encoder + MLP head trained together on the training split only; fixed length, no tuning on test. AdamW (lr 1e-4
+encoder, 1e-3 head, weight decay 0.02), 200 warm-up steps then cosine, fp16, 2 crops per update. Sphere crops of
+neighbouring points (no FlashAttention on Turing): started at 16 K points (ArCH) / 10 K (ANNFASS), shrunk 20% on each
+out-of-memory error, ending at 6.4 to 12.8 K. Runner: `tools/overnight_finetune.ps1`.
+
+| Benchmark | Steps | Acc / OA | Shape IoU / scene IoU | Part IoU / mIoU | Train time | Peak VRAM |
+|---|---|---|---|---|---|---|
+| ANNFASS official (10 test buildings) | 5000 | **73.1** | **45.3** | **38.2** | 93 min | 21.8 GB |
+| ArCH official (2 test scenes) | 5000 | **85.3** | **65.1** | **64.9** | 93 min | 21.6 GB |
+| ArCH 5-fold CV (17 scenes) | 3000/fold | **78.9** | **52.0** | **55.2** | 284 min | 22.0 GB |
+
+Best method on all three benchmarks. ANNFASS per class vs the Utonia probe: railings 72.9 (20.8), tower 51.1 (10.3),
+stairs 38.8 (9.0), beams 30.8 (5.0), window 48.8 (27.5); buttress and canopy still 0. ArCH official: moldings 46.5
+(17.6), other 42.6 (15.7). ArCH CV: stairs drops to 17.6 (probe 35.4). Single run, seed 0.
