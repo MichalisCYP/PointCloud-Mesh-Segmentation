@@ -661,6 +661,17 @@ for item, title in [("51_030413_3235_Paphos_55", "Paphos 55 (small house)"), ("5
     display(Markdown(f"**{title}**"))
     display(Image(filename=str(REPO_ROOT / f"docs/figures/paphos_bim/{item}.jpg"), width=1100))
 """), md("""
+**Confusion matrices against the BIM ground truth** (both houses together; rows: BIM class, columns: prediction,
+row-normalised %; points the BIM does not label are not counted):
+"""), code("""
+bim_names = [c["name"] for c in json.loads((REPO_ROOT / "classes/bim.json").read_text())]
+bim_evals = {m: json.loads((REPO_ROOT / f"pointcloud/methods/{m}/results/eval_paphos_bim_bim.json").read_text())
+             for m in ["sam3_multiview", "utonia_finetune"]}
+fig = R.confusion_heatmaps(bim_evals, bim_names, "Paphos 56-7 against BIM")
+"""), md("""
+- **SAM 3** labels 90% of the ceiling points and 72% of the beam points *roof*, and leaves 55% of *other* undetermined.
+- **The fine-tuned model** labels 85% of the ceiling points *floor* and 74% of the stairs *other*.
+"""), md("""
 ## 7. Implementation notes
 
 | Topic | Note |
