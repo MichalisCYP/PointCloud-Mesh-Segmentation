@@ -17,7 +17,10 @@ pointcloud/                        everything for point clouds
   methods/ptv3_sonata/             Point Transformer V3 + Sonata via Pointcept (configs only, not run)
 
 segkit/          shared library: file I/O, rendering, colours, result writing, metrics,
-                 and method implementations used by both modalities (segkit/methods/)
+                 and method implementations used by both modalities (segkit/methods/);
+                 segkit/infer.py segments any file with the fine-tuned models
+service/         web service + API (FastAPI, job queue, web page with 3D viewer)
+tests/           pytest: outputs, API, and (-m gpu) the real models
 tools/           run_dataset.py, evaluate.py, compare_figure.py, build_notebooks.py, render_result.py,
                  apply_finetuned.py (fine-tuned model on any scan), own_scan_figure.py (qualitative figure
                  for our own scans), map_predictions.py + score_regions.py + bim_figure.py (scoring against BIM
@@ -44,6 +47,11 @@ external/        third-party checkouts: sam3/, Pointcept/ (git-ignored)
    ```
    Results land in `<mesh|pointcloud>\methods\sam3_multiview\results\<name>_<classes>\`
    (`preview.jpg`, `points_labelled.ply`, and for meshes `mesh_labelled.glb`).
+
+## Web service (CyI internal)
+
+`tools\serve.bat` starts a web page and API on this workstation: upload a point cloud or mesh, get it back
+segmented (LAZ / GLB) with a 3D viewer. Details: `service/README.md`.
 
 ## Benchmark (ANNFASS, meshes)
 

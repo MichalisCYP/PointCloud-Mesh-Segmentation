@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building segmentation</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {"imports": {"three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/"}}
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Building segmentation</h1>
+      <p class="muted">Upload a point cloud or a mesh. Each point or face gets an architectural class. CyI internal.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="token-box" class="card hidden">
+      <h2>Access token</h2>
+      <p class="muted">Ask whoever runs the service for the token (it is in <code>data/service/token.txt</code> on the server).</p>
+      <form id="token-form" class="row">
+        <input id="token-input" type="password" placeholder="Token" autocomplete="off" required>
+        <button type="submit">Save</button>
+      </form>
+    </section>
+
+    <section id="upload-box" class="card">
+      <h2>New job</h2>
+      <label id="drop" class="drop">
+        <input id="file" type="file" hidden>
+        <span id="drop-text">Drop a file here or click to choose one</span>
+      </label>
+      <p class="muted small" id="accepted"></p>
+      <div class="row">
+        <button id="upload" disabled>Upload and segment</button>
+        <div class="bar hidden" id="upbar"><div></div></div>
+        <span id="upmsg" class="small muted"></span>
+      </div>
+      <p class="small muted" id="worker-state"></p>
+    </section>
+
+    <section class="card">
+      <div class="row between"><h2>Jobs</h2><button class="ghost" id="refresh">Refresh</button></div>
+      <table id="jobs">
+        <thead><tr><th>File</th><th>Type</th><th>Status</th><th>Uploaded</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="no-jobs" class="muted small hidden">No jobs yet.</p>
+    </section>
+
+    <section id="result" class="card hidden">
+      <div class="row between">
+        <h2 id="result-title"></h2>
+        <span id="result-meta" class="small muted"></span>
+      </div>
+      <div class="grid">
+        <div>
+          <div id="viewer"><p id="viewer-msg" class="muted small">Loading 3D view...</p></div>
+          <p class="small muted">Drag to rotate, scroll to zoom, right-drag to pan.</p>
+        </div>
+        <div>
+          <h3>Classes</h3>
+          <table id="classes"><thead><tr><th></th><th>Class</th><th class="num">Share</th></tr></thead><tbody></tbody></table>
+          <p class="small muted">Untick a class to hide it in the 3D view.</p>
+          <h3>Download</h3>
+          <ul id="downloads"></ul>
+          <h3>Preview</h3>
+          <img id="preview" alt="Labels from four angles">
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap small muted">
+    Model: Utonia fine-tuned on ArCH (point clouds, 10 classes) and on ANNFASS (meshes, 16 classes).
+    The ArCH data is CC BY-NC-SA: internal research use only.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+# Segmentation web service (CyI internal)
+
+Upload a point cloud or a mesh; every point or face comes back with an architectural class. A web page for people,
+a small HTTP API for scripts. It runs on the segmentation workstation with the fine-tuned Utonia models:
+
+| Input | Model | Classes |
+|---|---|---|
+| Point cloud: `.e57 .las .laz .ply .txt .csv .npz` | Utonia fine-tuned on ArCH | 10 (arch, column, moldings, floor, door/window, wall, stairs, vault, roof, other) |
+| Mesh: `.glb .obj .ply` (with faces) `.stl .off .fbx .dae` | Utonia fine-tuned on ANNFASS | 16 (arch, beams, buttress, ..., wall, window) |
+
+**Internal use only.** The point cloud model is trained on ArCH, which is licensed CC BY-NC-SA (non-commercial).
+
+## Start and stop
+
+```bat
+tools\serve.bat
+```
+
+Open <http://localhost:8000> (from other machines on the network: `http://<workstation name>:8000`). Stop it with
+Ctrl+C. **Stop it before an overnight fine-tune** (`tools\overnight_finetune.ps1`): both need the GPU.
+
+The first start writes an access token to `data\service\token.txt`. Give it to colleagues, or send them a link
+that saves it in their browser: `http://<host>:8000/?token=<token>`. Set `SEGKIT_TOKEN` to choose your own.
+
+Settings (environment variables, set before `tools\serve.bat`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SEGKIT_TOKEN` | generated, in `data\service\token.txt` | access token |
+| `SEGKIT_PORT` | 8000 | port |
+| `SEGKIT_MAX_UPLOAD_GB` | 10 | largest upload |
+| `SEGKIT_KEEP_DAYS` | 14 | finished jobs older than this are deleted |
+| `SEGKIT_DATA` | `data\service` | job database and job folders |
+
+## What you get back
+
+| File | For |
+|---|---|
+| `points_labelled.laz` | point clouds: LAZ 1.4 with colour; `classification = 64 + class id` (ASPRS user range), raw id in the extra field `segkit_label`, class names in the header (VLR `segkit`). Opens in CloudCompare. |
+| `mesh_labelled.glb` | meshes: one named, coloured object per class (Blender, any glTF viewer) |
+| `mesh_labelled.ply` | meshes: the original mesh with a `label` per face |
+| `points_labelled.ply`, `labels.npy` | labels per point (meshes: per surface sample) |
+| `classes.json`, `run.json`, `preview.jpg` | class names, run details, a 4-view picture |
+
+Timing on the Quadro RTX 6000: a 300 K-point cloud or a small mesh takes under 10 s; the 2.8 GB Paphos 56-7 E57
+(85 M points) took 23 s to upload and 81 s to segment, most of it reading the E57 and writing the results.
+
+## API
+
+Every call needs the header `X-Token: <token>` (or `?token=<token>`). Interactive docs: `/docs`.
+
+```bash
+T="X-Token: $(cat data/service/token.txt)"
+# upload: the raw file as the request body, the name as a query parameter
+curl -H "$T" -H "Content-Type: application/octet-stream" --data-binary @scan.e57 "http://localhost:8000/api/jobs?filename=scan.e57"
+# -> {"id": "f965568dfff1", "kind": "pointcloud", "size": 2787605504}
+curl -H "$T" http://localhost:8000/api/jobs/f965568dfff1          # status, stage, progress; summary when done
+curl -H "$T" -O -J http://localhost:8000/api/jobs/f965568dfff1/files/points_labelled.laz
+curl -H "$T" http://localhost:8000/api/jobs                       # recent jobs
+curl -H "$T" -X DELETE http://localhost:8000/api/jobs/f965568dfff1
+curl -H "$T" http://localhost:8000/api/info                       # models, class names and colours, worker state
+```
+
+Jobs run one at a time (one GPU). A job that was running when the service stopped starts again on the next start.
+
+## How it works
+
+- `segkit/infer.py`: `FinetunedSegmenter` loads both models once; `segment_file(path, out_dir, progress)` reads
+  the file, predicts (point clouds: 200 K random points, normals estimated if the file has none, labels spread to
+  every point by nearest neighbour; meshes: 120 K surface samples voted onto faces) and writes the result folder.
+  `tools/apply_finetuned.py` is the same thing on the command line.
+- `service/app.py` (FastAPI): upload streamed to disk, job API, static web page.
+- `service/worker.py`: one background thread that owns the models and runs queued jobs.
+- `service/jobs.py`: SQLite job table, one folder per job under `data\service\jobs\`.
+- `service/static/`: the web page; three.js 0.160.0 is vendored in `static/vendor/` (MIT licence), so it works
+  without internet.
+
+Runs in `.venv-utonia`; the extra packages are `fastapi uvicorn[standard] python-multipart` (and `pytest httpx` for
+the tests):
+
+```bat
+uv pip install --python .venv-utonia\Scripts\python.exe fastapi "uvicorn[standard]" python-multipart pytest httpx
+```
+
+## Tests
+
+```bat
+.venv-utonia\Scripts\python.exe -m pytest              :: outputs + API with a fake model (CPU, seconds)
+.venv-utonia\Scripts\python.exe -m pytest -m gpu       :: the real models on a mesh and a point cloud (GPU)
+```

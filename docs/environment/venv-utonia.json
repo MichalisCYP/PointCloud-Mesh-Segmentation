@@ -18,7 +18,10 @@
   "timm": "1.0.30",
   "spconv-cu126": "2.3.8",
   "utonia": "1.0",
-  "matplotlib": "3.11.2"
+  "matplotlib": "3.11.2",
+  "fastapi": "0.163.1",
+  "uvicorn": "0.54.0",
+  "pytest": "9.2.0"
  },
  "gpu": {
   "name": "Quadro RTX 6000",
@@ -32,7 +35,7 @@
   "sam3": "0570b3a",
   "Utonia": "da776a0"
  },
- "repo_commit": "75ac920",
+ "repo_commit": "9b2846a",
  "checkpoints": {
   "facebook/sam3": [
    "3c879f39826c"

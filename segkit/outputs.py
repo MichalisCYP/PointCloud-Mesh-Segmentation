@@ -58,6 +58,51 @@ def write_class_glb(mesh, label, names, path):
     scene.export(str(path))
 
 
+LAS_CLASS_OFFSET = 64  # ASPRS reserves 0-63; 64-255 are user-definable
+
+
+def write_las(path, xyz, rgb, labels, class_names):
+    """LAS 1.4 (compressed if the path ends in .laz), point format 7 (RGB, 8-bit classification). classification = 64 + label (undetermined -> 1, ASPRS 'unclassified');
+    extra dimension 'segkit_label' keeps the raw label; class names in a VLR (user id 'segkit', record 1)."""
+    import laspy
+
+    xyz = np.asarray(xyz, np.float64)
+    labels = np.asarray(labels).astype(np.int64)
+    if len(class_names) > 255 - LAS_CLASS_OFFSET:
+        raise ValueError("too many classes for the LAS classification field")
+    header = laspy.LasHeader(point_format=7, version="1.4")
+    header.offsets = xyz.min(0) if len(xyz) else np.zeros(3)
+    header.scales = np.array([0.001, 0.001, 0.001])
+    header.add_extra_dim(laspy.ExtraBytesParams(name="segkit_label", type=np.int16, description="segkit label id"))
+    header.vlrs.append(laspy.VLR(user_id="segkit", record_id=1, description="class names (json)",
+                                 record_data=json.dumps({i: n for i, n in enumerate(class_names)}).encode()))
+    las = laspy.LasData(header)
+    las.x, las.y, las.z = xyz[:, 0], xyz[:, 1], xyz[:, 2]
+    rgb = np.full((len(xyz), 3), 180, np.uint16) if rgb is None else np.asarray(rgb).astype(np.uint16)
+    las.red, las.green, las.blue = (rgb * 257).T  # 8 -> 16 bit
+    las.classification = np.where(labels >= 0, labels + LAS_CLASS_OFFSET, 1).astype(np.uint8)
+    las.segkit_label = labels.astype(np.int16)
+    las.write(str(path))
+
+
+def write_viewer_ply(path, xyz, labels, max_points=1_500_000, seed=0):
+    """Small binary PLY for the browser viewer: a random subset, centred (float32-safe), class colour + label."""
+    from plyfile import PlyData, PlyElement
+
+    xyz = np.asarray(xyz, np.float64)
+    labels = np.asarray(labels).astype(np.int64)
+    if len(xyz) > max_points:
+        idx = np.sort(np.random.default_rng(seed).choice(len(xyz), max_points, replace=False))
+        xyz, labels = xyz[idx], labels[idx]
+    centre = (xyz.min(0) + xyz.max(0)) / 2
+    v = np.empty(len(xyz), dtype=[("x", "f4"), ("y", "f4"), ("z", "f4"), ("red", "u1"), ("green", "u1"),
+                                  ("blue", "u1"), ("label", "i2")])
+    v["x"], v["y"], v["z"] = (xyz - centre).astype(np.float32).T
+    v["red"], v["green"], v["blue"] = colors_for(labels).T
+    v["label"] = labels
+    PlyData([PlyElement.describe(v, "vertex")]).write(str(path))
+
+
 def write_result(out_dir, xyz, labels, class_names, mesh=None, face_index=None, up="z", run_info=None):
     """Write the standard result folder; returns {class: point count}."""
     out = Path(out_dir)

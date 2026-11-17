@@ -16,7 +16,8 @@ from pathlib import Path
 from segkit import REPO_ROOT
 
 PACKAGES = ["torch", "torchvision", "numpy", "scipy", "trimesh", "plyfile", "pye57", "laspy", "pandas", "transformers",
-            "huggingface_hub", "timm", "spconv-cu126", "triton-windows", "sam3", "utonia", "matplotlib"]
+            "huggingface_hub", "timm", "spconv-cu126", "triton-windows", "sam3", "utonia", "matplotlib",
+            "fastapi", "uvicorn", "pytest"]
 CHECKPOINTS = ["facebook/sam3", "facebook/dinov2-large", "facebook/dinov3-vitl16-pretrain-lvd1689m", "Pointcept/Utonia"]
 
 

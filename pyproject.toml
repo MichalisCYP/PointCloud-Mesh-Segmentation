@@ -20,3 +20,13 @@ dependencies = [
 
 [tool.setuptools]
 packages = ["segkit"]
+
+[project.optional-dependencies]
+service = ["fastapi", "uvicorn[standard]", "python-multipart"]  # service/ (install into .venv-utonia)
+test = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["gpu: needs CUDA and the fine-tuned checkpoints (run with -m gpu)"]
+addopts = "-m 'not gpu'"

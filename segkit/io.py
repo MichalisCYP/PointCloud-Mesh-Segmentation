@@ -157,3 +157,20 @@ def convert_with_blender(path):
     subprocess.run([find_blender(), "-b", "--factory-startup", "--python", str(script), "--",
                     str(path.resolve()), str(out.resolve())], check=True)
     return out
+
+
+# File types the segmentation service and tools/apply_finetuned.py accept.
+POINT_EXT = {".e57", ".las", ".laz", ".ply", ".txt", ".csv", ".npz"}
+MESH_EXT = {".ply", ".obj", ".glb", ".stl", ".off", ".fbx", ".dae"}  # single-file formats only (no .gltf + sidecars)
+
+
+def input_kind(path):
+    """'pointcloud' or 'mesh' from the extension (a .ply is a mesh only if it has faces)."""
+    ext = Path(path).suffix.lower()
+    if ext == ".ply":
+        return "pointcloud" if is_point_cloud(path) else "mesh"
+    if ext in POINT_EXT:
+        return "pointcloud"
+    if ext in MESH_EXT:
+        return "mesh"
+    raise ValueError(f"unsupported file type: {ext}")
