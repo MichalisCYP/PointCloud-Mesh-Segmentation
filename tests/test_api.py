@@ -110,3 +110,75 @@ def test_restart_requeues_running(tmp_path):
     app = create_app(data_root=tmp_path, token=TOKEN, segmenter_factory=FakeSegmenter)
     with TestClient(app) as c:
         assert wait(c, "abc")["status"] == "done"
+
+
+def test_chunked_upload(client):
+    r = client.post("/api/uploads?filename=scan.txt", headers=H)
+    assert r.status_code == 201
+    uid, chunk = r.json()["id"], r.json()["chunk_size"]
+    assert chunk > 0
+    assert client.put(f"/api/uploads/{uid}?index=1", content=b"x", headers=H).status_code == 409
+    part = xyz_txt().split(b"\n")[0] + b"\n"
+    r = client.put(f"/api/uploads/{uid}?index=0", content=part, headers=H)
+    assert r.json()["received"] == len(part)
+    r = client.put(f"/api/uploads/{uid}?index=1", content=b"4 5 6 40 50 60\n", headers=H)
+    assert r.status_code == 200
+    r = client.post(f"/api/uploads/{uid}/complete", headers=H)
+    assert r.status_code == 201, r.text
+    job = r.json()
+    assert job["kind"] == "pointcloud" and job["size"] == len(xyz_txt())
+    assert wait(client, job["id"])["status"] == "done"
+
+
+def test_chunked_upload_rejects_and_aborts(client):
+    assert client.post("/api/uploads?filename=x.docx", headers=H).status_code == 415
+    uid = client.post("/api/uploads?filename=x.txt", headers=H).json()["id"]
+    assert client.put(f"/api/uploads/{uid}?index=0", content=b"", headers=H).status_code == 400
+    assert client.post(f"/api/uploads/{uid}/complete", headers=H).status_code == 400
+    assert client.delete(f"/api/uploads/{uid}", headers=H).status_code == 200
+    assert client.delete(f"/api/uploads/{uid}", headers=H).status_code == 404
+
+
+def test_websocket_upload(client):
+    from starlette.websockets import WebSocketDisconnect
+
+    with client.websocket_connect(f"/api/ws/upload?token={TOKEN}&filename=scan.txt") as ws:
+        ws.send_bytes(b"1 2 3 10 20 30\n")
+        assert ws.receive_json()["received"] == 15
+        ws.send_bytes(b"4 5 6 40 50 60\n")
+        assert ws.receive_json()["received"] == 30
+        ws.send_text('{"done": true}')
+        job = ws.receive_json()
+    assert job["kind"] == "pointcloud" and job["size"] == 30
+    assert wait(client, job["id"])["status"] == "done"
+
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/api/ws/upload?token=wrong&filename=x.txt"):
+            pass
+
+
+def test_zip_upload_runs_on_the_model_inside(client):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("scan/points.txt", xyz_txt())
+        z.writestr("scan/notes.md", b"field notes")
+    job = client.post("/api/jobs?filename=survey.zip", content=buf.getvalue(), headers=H).json()
+    assert job["kind"] == "pointcloud"
+    j = wait(client, job["id"])
+    assert j["status"] == "done" and j["input"] == "model/scan/points.txt"
+
+
+def test_upload_errors_explain_what_to_do(client):
+    r = client.post("/api/jobs?filename=plan.dwg", content=b"x", headers=H)
+    assert r.status_code == 415 and ".zip" in r.json()["detail"]
+    gltf = b'{"asset": {"version": "2.0"}, "buffers": [{"uri": "model.bin", "byteLength": 4}]}'
+    r = client.post("/api/jobs?filename=model.gltf", content=gltf, headers=H)
+    assert r.status_code == 400 and "model.bin" in r.json()["detail"]
+    assert client.get("/api/jobs", headers=H).json() == []  # rejected uploads leave no job
+    uid = client.post("/api/uploads?filename=model.gltf", headers=H).json()["id"]
+    client.put(f"/api/uploads/{uid}?index=0", content=gltf, headers=H)
+    r = client.post(f"/api/uploads/{uid}/complete", headers=H)
+    assert r.status_code == 400 and "model.bin" in r.json()["detail"]

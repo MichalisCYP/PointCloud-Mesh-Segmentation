@@ -100,9 +100,13 @@ def _read_npz(path, *_):
 
 def _read_txt(path, _, cols):
     cols = cols.split(",")
-    data = np.loadtxt(path, delimiter="," if path.suffix == ".csv" else None)
-    get = lambda *names: np.stack([data[:, cols.index(n)] for n in names], 1) if set(names) <= set(cols) else None
-    label = data[:, cols.index("label")] if "label" in cols else None
+    data = np.atleast_2d(np.loadtxt(path, delimiter="," if path.suffix == ".csv" else None))
+
+    def get(*names):
+        idx = [cols.index(n) for n in names if n in cols]
+        return np.stack([data[:, i] for i in idx], 1) if len(idx) == len(names) and max(idx) < data.shape[1] else None
+
+    label = data[:, cols.index("label")] if "label" in cols and cols.index("label") < data.shape[1] else None
     return get("x", "y", "z"), get("r", "g", "b"), get("nx", "ny", "nz"), label
 
 
@@ -161,7 +165,7 @@ def convert_with_blender(path):
 
 # File types the segmentation service and tools/apply_finetuned.py accept.
 POINT_EXT = {".e57", ".las", ".laz", ".ply", ".txt", ".csv", ".npz"}
-MESH_EXT = {".ply", ".obj", ".glb", ".stl", ".off", ".fbx", ".dae"}  # single-file formats only (no .gltf + sidecars)
+MESH_EXT = {".ply", ".obj", ".glb", ".gltf", ".stl", ".off", ".fbx", ".dae"}  # .gltf/.obj with sidecar files: upload as .zip
 
 
 def input_kind(path):

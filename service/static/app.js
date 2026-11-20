@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { zipFiles } from './zip.js';
 
 const $ = (s) => document.querySelector(s);
 let token = '';
@@ -29,9 +30,22 @@ const FILE_LABELS = {
 };
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), 'X-Token': token } });
+  let r;
+  try {
+    r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), 'X-Token': token } });
+  } catch (e) {
+    const err = new Error('connection dropped (a VPN, proxy or firewall may be blocking uploads)');
+    err.network = true;
+    throw err;
+  }
   if (r.status === 401) { askToken(); throw new Error('token needed'); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch (e) { /* keep statusText */ }
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
+  }
   return r;
 }
 const fileUrl = (id, name) => `/api/jobs/${id}/files/${name}?token=${encodeURIComponent(token)}`;
@@ -48,49 +62,141 @@ $('#token-form').addEventListener('submit', (e) => {
 // ---------------------------------------------------------------- upload
 let chosen = null;
 const drop = $('#drop');
-$('#file').addEventListener('change', (e) => choose(e.target.files[0]));
+$('#file').addEventListener('change', (e) => choose(e.target.files));
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); choose(e.dataTransfer.files[0]); });
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); choose(e.dataTransfer.files); });
 
-function choose(f) {
-  chosen = f || null;
-  $('#drop-text').textContent = f ? `${f.name}  (${(f.size / 2 ** 20).toFixed(1)} MB)` : 'Drop a file here or click to choose one';
-  $('#upload').disabled = !f;
+const DROP_TEXT = $('#drop-text').textContent;
+const MODEL_EXT = ['.glb', '.gltf', '.fbx', '.obj', '.dae', '.stl', '.off', '.e57', '.las', '.laz', '.ply', '.txt', '.csv', '.npz'];
+const extOf = (name) => (name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+
+// One file is uploaded as it is. Several files (a .gltf with its .bin and textures, an .obj with its .mtl)
+// are packed into one .zip in the browser; the service unpacks it and segments the main model.
+function choose(files) {
+  const list = files ? Array.from(files) : [];
+  if (list.length <= 1) {
+    chosen = list[0] || null;
+  } else {
+    const main = list.filter((f) => MODEL_EXT.includes(extOf(f.name)))
+      .sort((a, b) => MODEL_EXT.indexOf(extOf(a.name)) - MODEL_EXT.indexOf(extOf(b.name)))[0];
+    if (!main) {
+      chosen = null;
+      $('#drop-text').textContent = 'None of these files is a model or point cloud.';
+      $('#upload').disabled = true;
+      return;
+    }
+    chosen = { files: list, name: main.name.replace(/\.[^.]+$/, '') + '.zip', size: list.reduce((s, f) => s + f.size, 0) };
+  }
+  $('#drop-text').textContent = !chosen ? DROP_TEXT : chosen.files
+    ? `${chosen.files.length} files, sent as ${chosen.name} (${(chosen.size / 2 ** 20).toFixed(1)} MB)`
+    : `${chosen.name}  (${(chosen.size / 2 ** 20).toFixed(1)} MB)`;
+  $('#upload').disabled = !chosen;
 }
 
-$('#upload').addEventListener('click', () => {
+
+$('#upload').addEventListener('click', async () => {
   if (!chosen) return;
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', `/api/jobs?filename=${encodeURIComponent(chosen.name)}`);
-  xhr.setRequestHeader('X-Token', token);
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
   $('#upbar').classList.remove('hidden');
   $('#upload').disabled = true;
-  xhr.upload.onprogress = (e) => {
-    if (e.lengthComputable) {
-      $('#upbar div').style.width = `${(100 * e.loaded / e.total).toFixed(1)}%`;
-      $('#upmsg').textContent = `uploading ${(100 * e.loaded / e.total).toFixed(0)}%`;
-    }
-  };
-  xhr.onload = () => {
+  upProgress(0);
+  try {
+    if (chosen.files) $('#upmsg').textContent = 'packing files...';
+    const r = await uploadAny(chosen.files ? await zipFiles(chosen.files, chosen.name) : chosen);
+    $('#upmsg').textContent = 'uploaded, queued';
+    choose(null);
+    await loadJobs();
+    select(r.id);
+  } catch (e) {
+    if (e.status === 401) askToken();
+    $('#upmsg').textContent = `upload failed: ${e.message}`;
+    $('#upload').disabled = false;
+  } finally {
     $('#upbar').classList.add('hidden');
-    if (xhr.status === 201) {
-      const r = JSON.parse(xhr.responseText);
-      $('#upmsg').textContent = 'uploaded, queued';
-      choose(null);
-      loadJobs().then(() => select(r.id));
-    } else {
-      if (xhr.status === 401) askToken();
-      let msg = xhr.statusText;
-      try { msg = JSON.parse(xhr.responseText).detail; } catch (e) { /* keep */ }
-      $('#upmsg').textContent = `upload failed: ${msg}`;
-      $('#upload').disabled = false;
-    }
-  };
-  xhr.onerror = () => { $('#upmsg').textContent = 'upload failed (connection)'; $('#upload').disabled = false; };
-  xhr.send(chosen);
+  }
 });
+
+// ---------------------------------------------------------------- upload transports
+const CHUNK = 4 << 20;
+const RETRIES = 3;
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function upProgress(frac) {
+  $('#upbar div').style.width = `${(100 * frac).toFixed(1)}%`;
+  $('#upmsg').textContent = `uploading ${(100 * frac).toFixed(0)}%`;
+}
+
+async function uploadHttp(f) {
+  const init = await (await api(`/api/uploads?filename=${encodeURIComponent(f.name)}`, { method: 'POST' })).json();
+  const { id, chunk_size } = init;
+  try {
+    for (let index = 0, start = 0; start < f.size; index++, start += chunk_size) {
+      const blob = f.slice(start, Math.min(start + chunk_size, f.size));
+      let last = null;
+      for (let attempt = 1; attempt <= RETRIES; attempt++) {
+        try {
+          const r = await api(`/api/uploads/${id}?index=${index}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: blob,
+          });
+          upProgress((await r.json()).received / f.size);
+          last = null;
+          break;
+        } catch (e) {
+          last = e;
+          if (e.status && e.status < 500 && e.status !== 429) break;
+          await sleep(400 * attempt);
+        }
+      }
+      if (last) throw last;
+    }
+    return await (await api(`/api/uploads/${id}/complete`, { method: 'POST' })).json();
+  } catch (e) {
+    await api(`/api/uploads/${id}`, { method: 'DELETE' }).catch(() => {});
+    throw e;
+  }
+}
+
+function uploadWs(f) {
+  return new Promise((resolve, reject) => {
+    if (!f.size) { reject(new Error('empty file')); return; }
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${scheme}://${location.host}/api/ws/upload?token=${encodeURIComponent(token)}` +
+      `&filename=${encodeURIComponent(f.name)}`);
+    ws.binaryType = 'arraybuffer';
+    let offset = 0, settled = false;
+    const fail = (e) => {
+      if (settled) return;
+      settled = true;
+      try { ws.close(); } catch (err) { /* ignore */ }
+      reject(e);
+    };
+    const send = () => {
+      if (offset >= f.size) { ws.send(JSON.stringify({ done: true })); return; }
+      const end = Math.min(offset + CHUNK, f.size);
+      f.slice(offset, end).arrayBuffer().then((buf) => ws.send(buf)).catch(fail);
+    };
+    ws.onerror = () => fail(new Error('websocket upload failed (connection)'));
+    ws.onclose = (e) => { if (!settled && e.code !== 1000) fail(new Error(`websocket closed (${e.code})`)); };
+    ws.onopen = () => { ws.send(JSON.stringify({ start: f.size, name: f.name })); send(); };
+    ws.onmessage = (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch (err) { return; }
+      if (m.error) { fail(new Error(m.error)); return; }
+      if (m.received != null) { offset = m.received; upProgress(offset / f.size); send(); return; }
+      if (m.id) { settled = true; resolve(m); ws.close(); }
+    };
+  });
+}
+
+async function uploadAny(f) {
+  try {
+    return await uploadHttp(f);
+  } catch (e) {
+    if (!(e.network || (e.status && e.status >= 500))) throw e;
+    $('#upmsg').textContent = 'HTTP upload blocked, trying websocket...';
+    return await uploadWs(f);
+  }
+}
 
 // ---------------------------------------------------------------- jobs
 const fmtTime = (t) => new Date(t * 1000).toLocaleString();
@@ -259,6 +365,7 @@ async function start() {
     info = await (await api('/api/info')).json();
   } catch (e) { return; }
   $('#accepted').textContent = `Point clouds: ${info.accepted.pointcloud.join(' ')}   Meshes: ${info.accepted.mesh.join(' ')}   ` +
+    `Models in several files: select all of them, or upload one .zip   ` +
     `(up to ${info.max_upload_gb} GB)`;
   const ws = () => api('/api/info').then((r) => r.json()).then((i) => {
     info = i;

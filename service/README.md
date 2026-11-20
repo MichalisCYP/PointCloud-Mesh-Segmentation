@@ -6,7 +6,8 @@ a small HTTP API for scripts. It runs on the segmentation workstation with the f
 | Input | Model | Classes |
 |---|---|---|
 | Point cloud: `.e57 .las .laz .ply .txt .csv .npz` | Utonia fine-tuned on ArCH | 10 (arch, column, moldings, floor, door/window, wall, stairs, vault, roof, other) |
-| Mesh: `.glb .obj .ply` (with faces) `.stl .off .fbx .dae` | Utonia fine-tuned on ANNFASS | 16 (arch, beams, buttress, ..., wall, window) |
+| Mesh: `.glb .gltf .obj .ply` (with faces) `.stl .off .fbx .dae` | Utonia fine-tuned on ANNFASS | 16 (arch, beams, buttress, ..., wall, window) |
+| `.zip` of a model with its files (`.gltf` + `.bin` + textures, `.obj` + `.mtl` + textures) | the main model inside is used | as above |
 
 **Internal use only.** The point cloud model is trained on ArCH, which is licensed CC BY-NC-SA (non-commercial).
 
@@ -45,6 +46,12 @@ Settings (environment variables, set before `tools\serve.bat`):
 Timing on the Quadro RTX 6000: a 300 K-point cloud or a small mesh takes under 10 s; the 2.8 GB Paphos 56-7 E57
 (85 M points) took 23 s to upload and 81 s to segment, most of it reading the E57 and writing the results.
 
+## Putting it on a web platform
+
+Use a server-side proxy so the token never reaches browsers: `service/client.py` (upload, poll,
+download) and `service/proxy_example.py` (FastAPI routes), with the full guide in
+`docs/INTEGRATION.md`.
+
 ## API
 
 Every call needs the header `X-Token: <token>` (or `?token=<token>`). Interactive docs: `/docs`.
@@ -59,6 +66,19 @@ curl -H "$T" -O -J http://localhost:8000/api/jobs/f965568dfff1/files/points_labe
 curl -H "$T" http://localhost:8000/api/jobs                       # recent jobs
 curl -H "$T" -X DELETE http://localhost:8000/api/jobs/f965568dfff1
 curl -H "$T" http://localhost:8000/api/info                       # models, class names and colours, worker state
+```
+
+The web page uploads in 4 MB chunks (with retries) and falls back to a WebSocket if HTTP POST bodies are
+blocked by a tunnel or proxy. The endpoints behind that, usable from your own frontend:
+
+```bash
+curl -H "$T" -X POST "http://localhost:8000/api/uploads?filename=scan.e57"          # -> {"id", "chunk_size"}
+curl -H "$T" -H "Content-Type: application/octet-stream" -X PUT --data-binary @part0 \
+     "http://localhost:8000/api/uploads/<id>?index=0"                               # -> {"received", "chunks"}
+curl -H "$T" -X POST "http://localhost:8000/api/uploads/<id>/complete"              # -> {"id": job id, ...}
+curl -H "$T" -X DELETE "http://localhost:8000/api/uploads/<id>"                     # abort
+# WebSocket: /api/ws/upload?token=<token>&filename=scan.e57, send binary chunks,
+# receive {"received": n} per chunk, then send {"done": true} and receive the job.
 ```
 
 Jobs run one at a time (one GPU). A job that was running when the service stopped starts again on the next start.

@@ -20,6 +20,9 @@ class JobStore:
         self._db.execute("""create table if not exists jobs (
             id text primary key, created real, filename text, kind text, size integer,
             status text, stage text, progress real, error text, result text, started real, finished real)""")
+        cols = {r["name"] for r in self._db.execute("pragma table_info(jobs)")}
+        if "input" not in cols:  # databases from before zip uploads
+            self._db.execute("alter table jobs add column input text")
         self._db.commit()
 
     # -- folders
@@ -27,7 +30,10 @@ class JobStore:
         return self.root / "jobs" / job_id
 
     def input_path(self, job_id):
+        """The file to segment: the upload itself, or the model found inside an uploaded .zip."""
         row = self.get(job_id)
+        if row.get("input"):
+            return self.job_dir(job_id) / row["input"]
         return self.job_dir(job_id) / ("input" + Path(row["filename"]).suffix.lower())
 
     def result_dir(self, job_id):
@@ -37,10 +43,11 @@ class JobStore:
     def new_id(self):
         return uuid.uuid4().hex[:12]
 
-    def create(self, job_id, filename, kind, size):
+    def create(self, job_id, filename, kind, size, input=None):
         with self._lock:
-            self._db.execute("insert into jobs (id, created, filename, kind, size, status, stage, progress) "
-                             "values (?, ?, ?, ?, ?, 'queued', 'queued', 0)", (job_id, time.time(), filename, kind, size))
+            self._db.execute("insert into jobs (id, created, filename, kind, size, input, status, stage, progress) "
+                             "values (?, ?, ?, ?, ?, ?, 'queued', 'queued', 0)",
+                             (job_id, time.time(), filename, kind, size, input))
             self._db.commit()
 
     def update(self, job_id, **fields):
