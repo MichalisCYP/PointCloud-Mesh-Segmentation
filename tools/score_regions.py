@@ -13,8 +13,9 @@ import json
 import numpy as np
 from scipy import ndimage
 
-from segkit import REPO_ROOT, dataset_modality, results_dir
+from segkit import dataset_modality, results_dir
 from segkit.classes import class_names
+from segkit.datasets import ground_truth_root, load_split
 
 
 def inside_mask(xyz, gt, roof, inset=1.0, res=0.25):
@@ -47,9 +48,9 @@ def main():
     a = ap.parse_args()
     names = class_names(a.classes)
     n = len(names)
-    gt_root = REPO_ROOT / "data" / "ground_truth" / a.dataset
+    gt_root = ground_truth_root(a.dataset)
     modality = dataset_modality(a.dataset)
-    split = json.loads((gt_root / "split.json").read_text())
+    split = load_split(a.dataset)
     cms = {"inside": np.zeros((n, n + 1), np.int64), "outside": np.zeros((n, n + 1), np.int64)}
     per_item = {}
     for item in split["test"]:

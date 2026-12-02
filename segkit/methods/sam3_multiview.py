@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from PIL import Image
 
 from segkit import REPO_ROOT, UNDETERMINED, results_dir
 from segkit.classes import load_classes
@@ -60,8 +61,6 @@ def class_scores(processor, image, classes):
 
 
 def _class_scores(processor, image, classes):
-    from PIL import Image
-
     state = processor.set_image(Image.fromarray(image))
     H, W = image.shape[:2]
     out = torch.zeros((len(classes), H, W), device="cuda" if torch.cuda.is_available() else "cpu")
@@ -156,8 +155,6 @@ def main(modality=None):
         for v, cam in enumerate(cams):
             img, idmap = render(xyz, rgb, cam, args.size, spacing)
             if args.render_only or args.save_views:
-                from PIL import Image
-
                 Image.fromarray(img).save(out / "views" / f"view_{v:03d}.jpg", quality=90)
             if args.render_only:
                 continue
@@ -167,8 +164,6 @@ def main(modality=None):
             votes.index_put_((pts,), scores[:, hit].T, accumulate=True)
             seen.index_put_((pts,), torch.ones_like(pts, dtype=seen.dtype), accumulate=True)
             if args.save_views:
-                from PIL import Image
-
                 best, lab = scores.max(0)
                 best, lab = best.cpu().numpy(), lab.cpu().numpy()
                 ov = colors_for(np.where(best > 0, lab, -1))

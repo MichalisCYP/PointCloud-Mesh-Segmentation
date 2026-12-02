@@ -28,17 +28,15 @@ from scipy.spatial import cKDTree
 import segkit.torch_scatter_shim  # noqa: F401  (Utonia imports torch_scatter)
 from segkit import REPO_ROOT, dataset_modality, method_dir, results_dir
 from segkit.classes import class_names
-from segkit.methods.utonia_probe import DIAG, SCALE
+from segkit.datasets import folds, ground_truth_root
+from segkit.labels import spread_to_full
+from segkit.methods.utonia_probe import DIAG, SCALE, normalise  # noqa: F401 (normalise re-exported)
 from segkit.outputs import write_result
 from segkit.probe import MLP, load_item
 
 METHOD = "utonia_finetune"
 DEFAULTS = dict(points=200_000, crop=16_000, steps=4000, accum=2, lr_head=1e-3, lr_enc=1e-4, weight_decay=0.02,
                 warmup=200, hidden=256, pool_factor=4, seed=0)
-
-
-def normalise(xyz, lo, hi):
-    return (xyz - (lo + hi) / 2) * (DIAG / max(np.linalg.norm(hi - lo), 1e-9))
 
 
 class Net(nn.Module):
@@ -199,8 +197,7 @@ def predict(net, it):
 
 def run(dataset, classes, cfg, cv=False, smoke=False):
     modality = dataset_modality(dataset)
-    gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
-    split = json.loads((gt_root / "split.json").read_text())
+    gt_root = ground_truth_root(dataset)
     names = class_names(classes)
     work = method_dir(METHOD, modality) / "data"
     work.mkdir(parents=True, exist_ok=True)
@@ -214,18 +211,13 @@ def run(dataset, classes, cfg, cv=False, smoke=False):
         logf.write(msg + "\n")
         logf.flush()
 
-    if cv:
-        everything = split["train"] + split["test"]
-        folds = [(f["name"], [b for b in everything if b not in f["test"]], f["test"])
-                 for f in json.loads((REPO_ROOT / modality / "datasets" / dataset / "cv_folds.json").read_text())["folds"]]
-    else:
-        folds = [("official", split["train"], split["test"])]
+    runs = folds(dataset, modality, cv=cv)
     if smoke:
-        folds = [("smoke", folds[0][1][:2], folds[0][2][:1])]
+        runs = [("smoke", runs[0][1][:2], runs[0][2][:1])]
     log(f"== {METHOD} on {dataset}{tag} ({time.strftime('%Y-%m-%d %H:%M')}) cfg={cfg}")
     torch.cuda.reset_peak_memory_stats()
     t_all, stats, test_secs = time.time(), [], []
-    for fold_name, tr, te in folds:
+    for fold_name, tr, te in runs:
         log(f"-- fold '{fold_name}': train {len(tr)}, test {len(te)}")
         pool = Pool(gt_root, tr, modality, cfg, work, log)
         net, st = train(pool, names, cfg, log)
@@ -241,8 +233,8 @@ def run(dataset, classes, cfg, cv=False, smoke=False):
             test_secs.append(time.time() - t)
             xyz = it["xyz"]
             if modality == "pointcloud":
-                _, nn_ = cKDTree(it["xyz"]).query(it["full"], workers=-1)
-                pred, xyz = pred[nn_], it["full"]
+                pred = spread_to_full(it["xyz"], it["full"], pred)
+                xyz = it["full"]
             write_result(out_root / f"{b}_{classes}{tag}", xyz, pred, names, mesh=it["mesh"], face_index=it["face_index"],
                          run_info={"method": METHOD, "modality": modality, "dataset": dataset, "classes": classes,
                                    "fold": fold_name, "seconds": round(time.time() - t, 1),

@@ -17,35 +17,26 @@ import json
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 import torch
 import torch.nn as nn
-from plyfile import PlyData
 
 from segkit import REPO_ROOT, dataset_modality, method_dir, results_dir
 from segkit.classes import class_names
-from scipy.spatial import cKDTree
-
-from segkit.io import load_mesh, read_point_cloud, sample_mesh
+from segkit.datasets import folds as dataset_folds, ground_truth_root
+from segkit.io import load_mesh, read_point_cloud, sample_mesh_points
+from segkit.labels import read_face_labels, spread_to_full
 from segkit.outputs import write_result
 
 DEFAULTS = dict(points=300_000, train_points=40_000, hidden=256, epochs=30, lr=1e-3, batch=8192, seed=0)
 
 
-def gt_face_labels(path):
-    return np.asarray(PlyData.read(str(path))["face"].data["label"]).astype(np.int64)
-
-
 def building_sample(gt_root, building, n, seed):
     """Mesh item: (mesh, xyz, face_index, rgb, normal, label) for n surface samples."""
     mesh = load_mesh(gt_root / building / f"{building}.glb")
-    xyz, face_index, rgb = sample_mesh(mesh, n, seed=seed)
-    if rgb is None:
-        rgb = np.full((len(xyz), 3), 180, np.uint8)
-    normal = np.asarray(mesh.face_normals[face_index], np.float32)
-    label = gt_face_labels(gt_root / building / f"{building}_gt.ply")[face_index]
+    xyz, face_index, rgb, normal = sample_mesh_points(mesh, n, seed=seed)
+    label = read_face_labels(gt_root / building / f"{building}_gt.ply")[face_index]
     return mesh, xyz, face_index, rgb, normal, label
 
 
@@ -121,8 +112,7 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
     (<modality>/datasets/<dataset>/cv_folds.json): one classifier per fold, results tagged _cv."""
     cfg = {**DEFAULTS, **(cfg or {})}
     modality = dataset_modality(dataset)
-    gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
-    split = json.loads((gt_root / "split.json").read_text())
+    gt_root = ground_truth_root(dataset)
     names = class_names(classes)
     work = method_dir(method, modality) / "data"
     work.mkdir(parents=True, exist_ok=True)
@@ -136,13 +126,7 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
         logf.write(msg + "\n")
         logf.flush()
 
-    if cv:
-        folds_file = REPO_ROOT / modality / "datasets" / dataset / "cv_folds.json"
-        everything = split["train"] + split["test"]
-        folds = [(f["name"], [b for b in everything if b not in f["test"]], f["test"])
-                 for f in json.loads(folds_file.read_text())["folds"]]
-    else:
-        folds = [("official", split["train"], split["test"])]
+    folds = dataset_folds(dataset, modality, cv=cv)
     log(f"== {method} on {dataset}{tag} ({time.strftime('%Y-%m-%d %H:%M')}) cfg={cfg}")
     torch.cuda.reset_peak_memory_stats()
     t_all, extract_times = time.time(), []
@@ -180,8 +164,8 @@ def run_probe(method, extract_fn, dataset="annfass", classes="annfass", cfg=None
             extract_times.append(time.time() - t_ex)
             xyz, mesh, fi = it["xyz"], it["mesh"], it["face_index"]
             if modality == "pointcloud":  # spread subset predictions to every point of the scan
-                _, nn_ = cKDTree(it["xyz"]).query(it["full"], workers=-1)
-                pred, xyz = pred[nn_], it["full"]
+                pred = spread_to_full(it["xyz"], it["full"], pred)
+                xyz = it["full"]
             out = results_dir(method, modality) / f"{b}_{classes}{tag}"
             write_result(out, xyz, pred, names, mesh=mesh, face_index=fi,
                          run_info={"method": method, "modality": modality, "dataset": dataset, "classes": classes,

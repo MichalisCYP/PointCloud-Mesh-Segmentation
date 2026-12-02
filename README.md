@@ -16,7 +16,7 @@ pointcloud/                        everything for point clouds
                                    results/ also holds our own scans (Agios Savvas, Paphos 56-7)
   methods/ptv3_sonata/             Point Transformer V3 + Sonata via Pointcept (configs only, not run)
 
-segkit/          shared library: file I/O, rendering, colours, result writing, metrics,
+segkit/          shared library: file I/O, dataset splits/folds, rendering, colours, result writing, metrics,
                  and method implementations used by both modalities (segkit/methods/);
                  segkit/infer.py segments any file with the fine-tuned models
 service/         web service + API (FastAPI, job queue, web page with 3D viewer)

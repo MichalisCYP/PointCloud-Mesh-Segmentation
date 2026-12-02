@@ -10,17 +10,16 @@ Writes docs/figures/<dataset>/<item>.jpg (class colours), docs/figures/<dataset>
 (each method's points coloured right / wrong / undetermined) and the two legends.
 """
 import argparse
-import json
 
 import numpy as np
 import torch
 from PIL import Image, ImageDraw, ImageFont
-from plyfile import PlyData
 
 from segkit import REPO_ROOT, dataset_modality, results_dir
 from segkit.classes import class_names
+from segkit.datasets import ground_truth_root, load_split
 from segkit.io import load_mesh, read_point_cloud, sample_mesh
-from segkit.labels import colors_for
+from segkit.labels import colors_for, read_face_labels
 from segkit.render import make_cameras, point_spacing, render
 
 METHODS = [("sam3_multiview", "SAM 3 (zero-shot)"), ("dinov3_probe", "DINO + classifier"), ("utonia_probe", "Utonia + classifier"),
@@ -36,10 +35,6 @@ def error_colors(pred, gt):
     rgb[pred < 0] = ERR_COLORS["undetermined"]
     rgb[gt < 0] = ERR_COLORS["no label"]
     return rgb
-
-
-def face_labels(path):
-    return np.asarray(PlyData.read(str(path))["face"].data["label"]).astype(np.int64)
 
 
 def font(size):
@@ -59,8 +54,8 @@ def main():
     args = ap.parse_args()
 
     modality = dataset_modality(args.dataset)
-    gt_root = REPO_ROOT / "data" / "ground_truth" / args.dataset
-    items = json.loads((gt_root / "split.json").read_text())["test"]
+    gt_root = ground_truth_root(args.dataset)
+    items = load_split(args.dataset)["test"]
     names = class_names(args.classes)
     out_dir = REPO_ROOT / "docs" / "figures" / args.dataset
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -72,11 +67,11 @@ def main():
             gt_ply = gt_root / item / f"{item}_gt.ply"
             mesh = load_mesh(gt_root / item / f"{item}.glb")
             xyz, fi, _ = sample_mesh(mesh, args.points, seed=1)
-            cols = [("Ground truth", face_labels(gt_ply)[fi])]
+            cols = [("Ground truth", read_face_labels(gt_ply)[fi])]
             for m, title in METHODS:
                 p = results_dir(m, modality) / run / "mesh_labelled.ply"
                 if p.exists():
-                    cols.append((title, face_labels(p)[fi]))
+                    cols.append((title, read_face_labels(p)[fi]))
         else:
             full, _, _, gt = read_point_cloud(gt_root / item / f"{item}.npz")
             idx = np.random.default_rng(1).choice(len(full), min(args.points, len(full)), replace=False)

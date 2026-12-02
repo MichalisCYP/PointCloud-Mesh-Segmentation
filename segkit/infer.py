@@ -23,7 +23,8 @@ from scipy.spatial import cKDTree
 import segkit.torch_scatter_shim  # noqa: F401  (before utonia)
 from segkit import REPO_ROOT
 from segkit.classes import class_names
-from segkit.io import input_kind, load_mesh, read_point_cloud, sample_mesh  # noqa: F401 (input_kind re-exported)
+from segkit.io import input_kind, load_mesh, read_point_cloud, sample_mesh_points  # noqa: F401 (input_kind re-exported)
+from segkit.labels import spread_to_full
 from segkit.methods.utonia_finetune import Net, normalise
 from segkit.outputs import write_las, write_result, write_viewer_ply
 
@@ -104,8 +105,7 @@ class FinetunedSegmenter:
             pred = self._predict(kind, xyz, rgb, normal)
             tick("predict")
             step("spreading", 0.6)
-            _, nn = cKDTree(xyz).query(full, workers=-1)
-            labels = pred[nn]
+            labels = spread_to_full(xyz, full, pred)
             tick("spread")
             step("writing", 0.75)
             info.update(points=int(len(full)), predicted_points=int(len(idx)),
@@ -118,10 +118,7 @@ class FinetunedSegmenter:
             mesh = load_mesh(path)
             tick("read")
             step("sampling", 0.25)
-            xyz, face_index, rgb = sample_mesh(mesh, mesh_points, seed=seed)
-            if rgb is None:
-                rgb = np.full((len(xyz), 3), GREY, np.uint8)
-            normal = np.asarray(mesh.face_normals[face_index], np.float32)
+            xyz, face_index, rgb, normal = sample_mesh_points(mesh, mesh_points, seed=seed, grey=GREY)
             tick("sample")
             step("predicting", 0.45)
             labels = self._predict(kind, xyz, rgb, normal)

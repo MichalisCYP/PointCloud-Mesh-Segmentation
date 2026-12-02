@@ -17,6 +17,7 @@ import numpy as np
 
 from segkit import REPO_ROOT, dataset_modality, results_dir
 from segkit.classes import class_names
+from segkit.datasets import ground_truth_root, load_split
 
 
 def main():
@@ -28,7 +29,7 @@ def main():
     a = ap.parse_args()
 
     modality = dataset_modality(a.dataset)
-    gt_root = REPO_ROOT / "data" / "ground_truth" / a.dataset
+    gt_root = ground_truth_root(a.dataset)
     run_dir = results_dir(a.method, modality) / a.run
     src_names = [v for _, v in sorted(json.loads((run_dir / "classes.json").read_text()).items(), key=lambda kv: int(kv[0]))]
     src_list = json.loads((run_dir / "run.json").read_text())["classes"]
@@ -36,7 +37,7 @@ def main():
     mapping = json.loads((REPO_ROOT / modality / "datasets" / a.dataset / "mapping.json").read_text())[src_list]
     lut = np.array([dst_names.index(mapping.get(n, "other")) for n in src_names] + [-1], np.int64)  # last: undetermined
     labels = np.load(run_dir / "labels.npy", mmap_mode="r")
-    split = json.loads((gt_root / "split.json").read_text())
+    split = load_split(a.dataset)
     for item in split["train"] + split["test"]:
         idx = np.load(gt_root / item / f"{item}.npz")["source_index"]
         lab = np.asarray(labels[idx]).astype(np.int64)

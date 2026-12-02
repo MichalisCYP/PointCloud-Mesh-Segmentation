@@ -10,13 +10,13 @@ results (unless --force), then runs tools/evaluate.py on the split. Logs go to
 folder holding the dataset (mesh/datasets/annfass -> mesh).
 """
 import argparse
-import json
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from segkit import REPO_ROOT, dataset_modality, method_dir, results_dir
+from segkit.datasets import ground_truth_root, load_split
 
 
 def main():
@@ -34,8 +34,8 @@ def main():
     ap.add_argument("--no-eval", action="store_true")
     args = ap.parse_args(argv)
 
-    gt_root = REPO_ROOT / "data" / "ground_truth" / args.dataset
-    sp = json.loads((gt_root / "split.json").read_text())
+    gt_root = ground_truth_root(args.dataset)
+    sp = load_split(args.dataset)
     buildings = sp["train"] + sp["test"] if args.split == "all" else sp[args.split]
     if args.ids:
         buildings = [b for b in buildings if b[:2] in {f"{int(i):02d}" for i in args.ids}]
@@ -58,8 +58,8 @@ def main():
         with open(out / "run.log", "w", encoding="utf-8") as log:
             r = subprocess.run([sys.executable, "-W", "ignore", str(script), str(glb), "--classes", args.classes,
                                 "--out", str(out), *extra], stdout=log, stderr=subprocess.STDOUT)
-        print(f"    {'ok' if r.returncode == 0 else f'FAILED (exit {r.returncode}), see {out / 'run.log'}'}"
-              f" in {(time.time() - t) / 60:.1f} min", flush=True)
+        status = "ok" if r.returncode == 0 else f"FAILED (exit {r.returncode}), see {out / 'run.log'}"
+        print(f"    {status} in {(time.time() - t) / 60:.1f} min", flush=True)
 
     if not args.no_eval:
         subprocess.run([sys.executable, "-W", "ignore", str(REPO_ROOT / "tools" / "evaluate.py"),

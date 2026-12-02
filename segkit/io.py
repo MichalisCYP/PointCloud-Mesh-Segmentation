@@ -138,6 +138,15 @@ def sample_mesh(mesh, n, seed=0):
     return np.asarray(xyz, np.float64), face_index, rgb
 
 
+def sample_mesh_points(mesh, n, seed=0, grey=180):
+    """Surface samples with texture colour (grey if none) and the face normal at each sample."""
+    xyz, face_index, rgb = sample_mesh(mesh, n, seed=seed)
+    if rgb is None:
+        rgb = np.full((len(xyz), 3), grey, np.uint8)
+    normal = np.asarray(mesh.face_normals[face_index], np.float32)
+    return xyz, face_index, rgb, normal
+
+
 def find_blender():
     cands = [os.environ.get("BLENDER"), shutil.which("blender")]
     cands += sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender *\blender.exe"),

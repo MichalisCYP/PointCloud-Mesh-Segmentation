@@ -2,6 +2,7 @@
 
 io        read point clouds (PLY/LAS/LAZ/E57/TXT) and meshes (OBJ/GLB/PLY, FBX via Blender)
 classes   load class lists from classes/*.json
+datasets  dataset roots, splits and cross-validation folds under data/ground_truth/
 labels    colour palette, mesh face voting, label propagation
 render    virtual cameras and a GPU point-splatting renderer
 viz       legends and preview images

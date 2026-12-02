@@ -22,6 +22,11 @@ DIAG = 30.0   # canonical building size (units) after normalisation
 SCALE = 0.5   # Utonia transform scale (grid 0.01 / scale)
 
 
+def normalise(xyz, lo, hi):
+    """Centre and scale a cloud to DIAG across its bounding-box diagonal (same input as training)."""
+    return (xyz - (lo + hi) / 2) * (DIAG / max(np.linalg.norm(hi - lo), 1e-9))
+
+
 class UtoniaFeatures:
     def __init__(self):
         import utonia
@@ -33,8 +38,7 @@ class UtoniaFeatures:
 
     @torch.no_grad()
     def __call__(self, mesh, xyz, rgb, normal):
-        lo, hi = xyz.min(0), xyz.max(0)
-        coord = (xyz - (lo + hi) / 2) * (DIAG / max(np.linalg.norm(hi - lo), 1e-9))
+        coord = normalise(xyz, xyz.min(0), xyz.max(0))
         point = self.transform({"coord": coord.astype(np.float32), "color": rgb.astype(np.float32),
                                 "normal": normal.astype(np.float32)})
         inverse = point["inverse"]

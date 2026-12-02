@@ -9,7 +9,6 @@ Reads data/ground_truth/<dataset>/<item>/<item>.npz and <method>/results/<item>_
 writes docs/figures/<dataset>/<item>.jpg and legend.png.
 """
 import argparse
-import json
 
 import numpy as np
 import torch
@@ -17,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from segkit import REPO_ROOT, dataset_modality, results_dir
 from segkit.classes import class_names
+from segkit.datasets import ground_truth_root, load_split
 from segkit.labels import colors_for
 from segkit.render import make_cameras, point_spacing, render
 
@@ -50,11 +50,11 @@ def main():
     ap.add_argument("--cut", type=float, default=2.0)
     a = ap.parse_args()
     names = class_names(a.classes)
-    gt_root = REPO_ROOT / "data" / "ground_truth" / a.dataset
+    gt_root = ground_truth_root(a.dataset)
     modality = dataset_modality(a.dataset)
     out_dir = REPO_ROOT / "docs" / "figures" / a.dataset
     out_dir.mkdir(parents=True, exist_ok=True)
-    for item in json.loads((gt_root / "split.json").read_text())["test"]:
+    for item in load_split(a.dataset)["test"]:
         z = np.load(gt_root / item / f"{item}.npz")
         idx = np.sort(np.random.default_rng(1).choice(len(z["label"]), min(a.points, len(z["label"])), replace=False))
         xyz, gt = z["coord"][idx], z["label"][idx].astype(np.int64)

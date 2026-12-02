@@ -20,20 +20,17 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-from plyfile import PlyData
 
-from segkit import REPO_ROOT, dataset_modality, results_dir
+from segkit import dataset_modality, results_dir
 from segkit.classes import class_names
+from segkit.datasets import ground_truth_root, load_split
+from segkit.labels import read_face_labels
 from segkit.metrics import ANNFASS_PAPER, confusion, score
 
 
-def face_labels(path):
-    return np.asarray(PlyData.read(str(path))["face"].data["label"]).astype(np.int64)
-
-
 def split_pairs(dataset, method, classes, split, tag=""):
-    gt_root = REPO_ROOT / "data" / "ground_truth" / dataset
-    sp = json.loads((gt_root / "split.json").read_text())
+    gt_root = ground_truth_root(dataset)
+    sp = load_split(dataset)
     buildings = sp["train"] + sp["test"] if split == "all" else sp[split]
     pairs, missing = [], []
     mesh = dataset_modality(dataset) == "mesh"
@@ -80,7 +77,7 @@ def main():
             buildings.append((gt_p, pred_p))
             continue
         mesh = trimesh.load(gt_path, force="mesh", process=False)
-        gt_f, pred_f = face_labels(gt_path), face_labels(pred_path)
+        gt_f, pred_f = read_face_labels(gt_path), read_face_labels(pred_path)
         assert len(gt_f) == len(pred_f), f"{pred_path}: face count differs from ground truth"
         _, fi = trimesh.sample.sample_surface(mesh, args.points, seed=0)
         buildings.append((gt_f[fi], pred_f[fi]))

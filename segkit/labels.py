@@ -21,6 +21,19 @@ def colors_for(labels):
     return c
 
 
+def read_face_labels(path):
+    """Per-face integer "label" array from a .ply written by write_labelled_mesh or as ground truth."""
+    from plyfile import PlyData
+
+    return np.asarray(PlyData.read(str(path))["face"].data["label"]).astype(np.int64)
+
+
+def spread_to_full(sub_xyz, full_xyz, labels):
+    """Copy labels predicted on a subset to every point, each taking its nearest subset neighbour."""
+    _, nn = cKDTree(sub_xyz).query(full_xyz, workers=-1)
+    return np.asarray(labels)[nn]
+
+
 def fill_from_neighbours(xyz, labels, missing=UNDETERMINED):
     """Give points labelled `missing` the label of their nearest point that has a label."""
     labels = labels.copy()
