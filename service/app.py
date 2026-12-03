@@ -1,8 +1,10 @@
 """Segmentation web service (CyI internal): upload a mesh or point cloud, get it back segmented.
 
-    tools\\serve.bat            (or: .venv-utonia\\Scripts\\python.exe -m uvicorn service.app:app --host 0.0.0.0 --port 8000)
+    tools\\serve.bat            (or: .venv-utonia\\Scripts\\python.exe -m service.launch)
 
-API (every /api call needs the header  X-Token: <token>  or the query parameter ?token=<token>):
+API (every /api call needs the header  X-Token: <token>  or the query parameter ?token=<token>;
+/health is unauthenticated):
+    GET    /health                         liveness, worker state and current job (no model call)
     POST   /api/jobs?filename=scan.e57     body = the raw file  -> {"id": ...}
                                            (a .zip holds a model with its files: .gltf + .bin + textures, .obj + .mtl)
     POST   /api/uploads?filename=scan.e57  start a chunked upload -> {"id", "chunk_size"}
@@ -18,7 +20,9 @@ API (every /api call needs the header  X-Token: <token>  or the query parameter 
 The web page is served at /.
 
 Settings (environment variables): SEGKIT_TOKEN (default: generated once, saved in data/service/token.txt),
-SEGKIT_DATA (default data/service), SEGKIT_MAX_UPLOAD_GB (10), SEGKIT_KEEP_DAYS (14).
+SEGKIT_DATA (default data/service), SEGKIT_MAX_UPLOAD_GB (10), SEGKIT_KEEP_DAYS (14),
+SEGKIT_DOCS (default on; set 0/false/no/off to disable /docs, /redoc and /openapi.json).
+Host/port are read by service/launch.py: SEGKIT_HOST (127.0.0.1), SEGKIT_PORT (8000).
 """
 import json
 import os
@@ -61,6 +65,11 @@ def default_token(root):
 def real_segmenter():
     from segkit.infer import FinetunedSegmenter  # imported here so the API itself starts without torch
     return FinetunedSegmenter()
+
+
+def docs_enabled():
+    """SEGKIT_DOCS=0/false/no/off hides the interactive docs in headless deployments."""
+    return os.environ.get("SEGKIT_DOCS", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def model_info():
@@ -154,7 +163,11 @@ def create_app(data_root=None, token=None, segmenter_factory=real_segmenter, max
         yield
         worker.stop()
 
-    app = FastAPI(title="segkit segmentation service", version="1.0", lifespan=lifespan)
+    docs = docs_enabled()
+    app = FastAPI(title="segkit segmentation service", version="1.0", lifespan=lifespan,
+                  docs_url="/docs" if docs else None,
+                  redoc_url="/redoc" if docs else None,
+                  openapi_url="/openapi.json" if docs else None)
     app.state.store = store
 
     def auth(x_token: str = Header(default=""), token_q: str = Query(default="", alias="token")):
@@ -167,6 +180,14 @@ def create_app(data_root=None, token=None, segmenter_factory=real_segmenter, max
         if job is None:
             raise HTTPException(404, "no such job")
         return job
+
+    @app.get("/health")
+    def health(request: Request):
+        # Liveness only: no auth and no model/inference work, safe for tunnel/task probes.
+        w = getattr(request.app.state, "worker", None)
+        return {"status": "ok", "service": "segkit",
+                "worker": w.state if w else "starting",
+                "current_job": w.current if w else None}
 
     @app.get("/api/info", dependencies=[Depends(auth)])
     def info(request: Request):

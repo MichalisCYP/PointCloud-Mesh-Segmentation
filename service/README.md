@@ -17,8 +17,9 @@ a small HTTP API for scripts. It runs on the segmentation workstation with the f
 tools\serve.bat
 ```
 
-Open <http://localhost:8000> (from other machines on the network: `http://<workstation name>:8000`). Stop it with
-Ctrl+C. **Stop it before an overnight fine-tune** (`tools\overnight_finetune.ps1`): both need the GPU.
+Open <http://127.0.0.1:8000>. `serve.bat` binds loopback by default; set `SEGKIT_HOST=0.0.0.0` only when LAN
+access is intentional. Stop it with Ctrl+C. **Stop it before an overnight fine-tune**
+(`tools\overnight_finetune.ps1`): both need the GPU.
 
 The first start writes an access token to `data\service\token.txt`. Give it to colleagues, or send them a link
 that saves it in their browser: `http://<host>:8000/?token=<token>`. Set `SEGKIT_TOKEN` to choose your own.
@@ -28,10 +29,42 @@ Settings (environment variables, set before `tools\serve.bat`):
 | Variable | Default | Meaning |
 |---|---|---|
 | `SEGKIT_TOKEN` | generated, in `data\service\token.txt` | access token |
+| `SEGKIT_HOST` | `127.0.0.1` | bind address (read by `service/launch.py`) |
 | `SEGKIT_PORT` | 8000 | port |
 | `SEGKIT_MAX_UPLOAD_GB` | 10 | largest upload |
 | `SEGKIT_KEEP_DAYS` | 14 | finished jobs older than this are deleted |
 | `SEGKIT_DATA` | `data\service` | job database and job folders |
+| `SEGKIT_DOCS` | on | set `0`/`false`/`no`/`off` to disable `/docs`, `/redoc`, `/openapi.json` |
+
+## Headless mode and the reverse tunnel
+
+For a loopback-only service behind a tunnel, do not use an interactive console:
+
+```bat
+tools\serve-service.ps1
+```
+
+The wrapper runs `.venv-utonia\Scripts\python.exe -m service.launch`, defaults to `127.0.0.1:8000`, disables
+the docs unless `SEGKIT_DOCS` says otherwise, and writes logs to `data\service\logs\service-<timestamp>.{out,err}.log`.
+`GET /health` is unauthenticated and does not load or call the model, so it is safe for tunnel/task probes.
+
+To start it at boot, run an elevated PowerShell (the AtStartup task needs the account password):
+
+```powershell
+.\service\tasks\install-scheduled-task.ps1 -User "DOMAIN\user"
+.\service\tasks\install-scheduled-task.ps1 -TaskName "segkit-service" -User "DOMAIN\user" -Uninstall
+```
+
+Then start the reverse tunnel, which forwards remote `127.0.0.1:18000` to local `127.0.0.1:8000` and reconnects
+with backoff:
+
+```powershell
+$env:SEGKIT_TUNNEL_KEY = "C:\path\to\id_ed25519"
+.\tools\tunnel.ps1
+```
+
+`HERIFORGE_HOST` (default `10.20.111.140`) and `HERIFORGE_USER` (default `root`) can be overridden in the
+environment. The tunnel must preserve `/` because the web page uses root-absolute `/api/...` URLs.
 
 ## What you get back
 

@@ -99,6 +99,23 @@ def test_info_and_page(client):
     assert client.get("/").status_code == 200 and "Building segmentation" in client.get("/").text
 
 
+def test_health_is_unauthenticated(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok" and body["service"] == "segkit"
+    assert "worker" in body and "current_job" in body
+
+
+def test_docs_can_be_disabled(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEGKIT_DOCS", "0")
+    app = create_app(data_root=tmp_path, token=TOKEN, segmenter_factory=FakeSegmenter)
+    with TestClient(app) as c:
+        assert c.get("/docs").status_code == 404
+        assert c.get("/openapi.json").status_code == 404
+        assert c.get("/health").status_code == 200
+
+
 def test_restart_requeues_running(tmp_path):
     from service.jobs import JobStore
 

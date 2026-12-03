@@ -51,7 +51,9 @@ external/        third-party checkouts: sam3/, Pointcept/ (git-ignored)
 ## Web service (CyI internal)
 
 `tools\serve.bat` starts a web page and API on this workstation: upload a point cloud or mesh, get it back
-segmented (LAZ / GLB) with a 3D viewer. Details: `service/README.md`.
+segmented (LAZ / GLB) with a 3D viewer. Details: `service/README.md`. Headless/loopback-behind-tunnel mode:
+`tools\serve-service.ps1` + `service\tasks\install-scheduled-task.ps1`, with `tools\tunnel.ps1` for the SSH
+reverse tunnel.
 
 ## Benchmark (ANNFASS, meshes)
 
