@@ -111,8 +111,66 @@ def _read_txt(path, _, cols):
 
 
 # ----------------------------------------------------------------------------- meshes
-def load_mesh(path):
-    """trimesh.Trimesh (all parts merged). FBX & co. are converted to GLB with Blender first."""
+GROUND_BAND = 0.12       # bottom slice of the bounding box that can hold a base plate
+GROUND_FLAT = 0.7        # |normal . axis| above this counts as horizontal
+GROUND_MIN_SHARE = 0.12  # share of the total area a base plate must cover to count
+
+# Rotations that put X or Y up: rows are the new axes in terms of the old ones.
+UP_ROTATIONS = {
+    0: [[0, 0, -1], [0, 1, 0], [1, 0, 0]],   # X up -> +X becomes +Z
+    1: [[1, 0, 0], [0, 0, -1], [0, 1, 0]],   # Y up -> +Y becomes +Z
+}
+
+
+def _base_plate_area(mesh, axis):
+    """Area of horizontal faces inside the bottom slice along `axis` (a ground plate)."""
+    low = mesh.bounds[0][axis]
+    height = max(float(mesh.bounds[1][axis] - low), 1e-12)
+    centre = mesh.triangles_center[:, axis]
+    flat = np.abs(mesh.face_normals[:, axis]) > GROUND_FLAT
+    return float(mesh.area_faces[flat & (centre < low + GROUND_BAND * height)].sum())
+
+
+def detect_up_axis(mesh):
+    """0/1/2 for the axis a mesh stands on, or None when nothing looks like a base plate.
+
+    A building rests on a large, near-horizontal surface at the bottom of its bounding
+    box; the axis with the biggest such surface is "up". Roofs are ignored because they
+    sit at the top, and buildings cut out of the ground return None (nothing to rotate).
+    """
+    total = float(mesh.area_faces.sum())
+    if total <= 0:
+        return None
+    areas = [_base_plate_area(mesh, axis) for axis in range(3)]
+    best = int(np.argmax(areas))
+    return best if areas[best] >= GROUND_MIN_SHARE * total else None
+
+
+def orient_z_up(mesh, up="auto"):
+    """Turn a mesh so +Z is up. Returns the mesh; `mesh.metadata["up_from"]` holds the
+    axis that was rotated (0/1) or None when nothing changed.
+
+    Z-up is what the datasets, the renderer and the models assume, but glTF/GLB files
+    from Sketchfab and most web tools follow the glTF convention of +Y up, and nothing
+    else in the pipeline converts them. `up` may be "auto", "x", "y", "z" or "none".
+    """
+    requested = {"x": 0, "y": 1, "z": 2, "none": 2}.get(str(up).lower())
+    if str(up).lower() == "auto":
+        axis = detect_up_axis(mesh)
+    elif requested is None:
+        raise ValueError(f"unknown up axis {up!r}: use auto, x, y, z or none")
+    else:
+        axis = requested
+    mesh.metadata["up_from"] = axis if axis in (0, 1) else None
+    if axis in (0, 1):
+        matrix = np.eye(4)
+        matrix[:3, :3] = np.asarray(UP_ROTATIONS[axis], dtype=np.float64)
+        mesh.apply_transform(matrix)
+    return mesh
+
+
+def load_mesh(path, up="auto"):
+    """trimesh.Trimesh (all parts merged), turned so +Z is up. FBX & co. go through Blender."""
     import trimesh
 
     path = Path(path)
@@ -122,7 +180,7 @@ def load_mesh(path):
     material = getattr(mesh.visual, "material", None)
     if material is not None and not hasattr(material, "image") and hasattr(material, "to_simple"):
         mesh.visual.material = material.to_simple()  # glTF PBR -> texture trimesh can sample
-    return mesh
+    return orient_z_up(mesh, up)
 
 
 def sample_mesh(mesh, n, seed=0):

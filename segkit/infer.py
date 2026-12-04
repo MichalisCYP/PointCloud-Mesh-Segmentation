@@ -124,7 +124,9 @@ class FinetunedSegmenter:
             labels = self._predict(kind, xyz, rgb, normal)
             tick("predict")
             step("writing", 0.7)
-            info.update(faces=int(len(mesh.faces)), predicted_points=int(len(xyz)))
+            up_from = mesh.metadata.get("up_from")
+            info.update(faces=int(len(mesh.faces)), predicted_points=int(len(xyz)),
+                        up="Z" if up_from is None else f"{'XYZ'[up_from]}->Z")
             write_result(out, xyz, labels, names, mesh=mesh, face_index=face_index, run_info=info)
         tick("write")
         step("done", 1.0)
