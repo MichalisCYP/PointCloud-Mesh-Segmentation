@@ -29,5 +29,9 @@ $errLog = Join-Path $logDir "service-$stamp.err.log"
 "[$(Get-Date -Format o)] starting service host=$($env:SEGKIT_HOST) port=$($env:SEGKIT_PORT) docs=$($env:SEGKIT_DOCS)" |
     Out-File -FilePath $outLog -Encoding utf8 -Append
 
+# uvicorn logs to stderr, which PowerShell 5.1 turns into a terminating
+# NativeCommandError while $ErrorActionPreference is "Stop". Keep it "Stop" for
+# the checks above, then let the server's output go to the logs untouched.
+$ErrorActionPreference = "Continue"
 & $python -m service.launch 1>> $outLog 2>> $errLog
 exit $LASTEXITCODE
