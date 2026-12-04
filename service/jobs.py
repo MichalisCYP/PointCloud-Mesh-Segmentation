@@ -23,6 +23,9 @@ class JobStore:
         cols = {r["name"] for r in self._db.execute("pragma table_info(jobs)")}
         if "input" not in cols:  # databases from before zip uploads
             self._db.execute("alter table jobs add column input text")
+        if "ground" not in cols:  # databases from before the ground option
+            self._db.execute("alter table jobs add column ground text")
+            self._db.execute("update jobs set ground = 'keep' where ground is null")
         self._db.commit()
 
     # -- folders
@@ -43,11 +46,11 @@ class JobStore:
     def new_id(self):
         return uuid.uuid4().hex[:12]
 
-    def create(self, job_id, filename, kind, size, input=None):
+    def create(self, job_id, filename, kind, size, input=None, ground="keep"):
         with self._lock:
-            self._db.execute("insert into jobs (id, created, filename, kind, size, input, status, stage, progress) "
-                             "values (?, ?, ?, ?, ?, ?, 'queued', 'queued', 0)",
-                             (job_id, time.time(), filename, kind, size, input))
+            self._db.execute("insert into jobs (id, created, filename, kind, size, input, ground, status, stage, "
+                             "progress) values (?, ?, ?, ?, ?, ?, ?, 'queued', 'queued', 0)",
+                             (job_id, time.time(), filename, kind, size, input, ground))
             self._db.commit()
 
     def update(self, job_id, **fields):

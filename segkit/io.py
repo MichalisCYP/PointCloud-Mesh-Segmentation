@@ -184,6 +184,41 @@ def _base_plate_area(mesh, axis):
     return float(mesh.area_faces[flat & (centre < low + GROUND_BAND * height)].sum())
 
 
+def base_plate_share(mesh, axis=2):
+    """Share of the total area taken by a horizontal plate at the bottom of the box.
+
+    ANNFASS buildings were cut out of the ground, so a large base here is terrain
+    the models never saw; they label it with whatever class fits, usually roof.
+    """
+    total = float(mesh.area_faces.sum())
+    if total <= 0:
+        return 0.0
+    return float(_base_plate_area(mesh, axis) / total)
+
+
+def cut_base_plate(mesh, axis=2):
+    """Remove the ground plate if there is one. Returns (mesh, removed share).
+
+    Only horizontal faces inside the bottom slice go, and never more than three
+    quarters of the mesh: a building that is mostly flat (a terrace, a ruin)
+    keeps its geometry instead of being hollowed out.
+    """
+    share = base_plate_share(mesh, axis)
+    if share < GROUND_MIN_SHARE:
+        return mesh, 0.0
+    low = mesh.bounds[0][axis]
+    height = max(float(mesh.bounds[1][axis] - low), 1e-12)
+    centre = mesh.triangles_center[:, axis]
+    flat = np.abs(mesh.face_normals[:, axis]) > GROUND_FLAT
+    keep = ~(flat & (centre < low + GROUND_BAND * height))
+    if keep.sum() < 0.25 * len(mesh.faces):
+        return mesh, 0.0
+    out = mesh.copy()
+    out.update_faces(keep)
+    out.remove_unreferenced_vertices()
+    return out, share
+
+
 def detect_up_axis(mesh):
     """0/1/2 for the axis a mesh stands on, or None when nothing looks like a base plate.
 

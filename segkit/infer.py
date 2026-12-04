@@ -23,7 +23,8 @@ from scipy.spatial import cKDTree
 import segkit.torch_scatter_shim  # noqa: F401  (before utonia)
 from segkit import REPO_ROOT
 from segkit.classes import class_names
-from segkit.io import input_kind, load_mesh, read_point_cloud, sample_mesh_points  # noqa: F401 (input_kind re-exported)
+from segkit.io import (base_plate_share, cut_base_plate, input_kind, load_mesh,
+                       read_point_cloud, sample_mesh_points)  # noqa: F401 (input_kind re-exported)
 from segkit.labels import spread_to_full
 from segkit.methods.utonia_finetune import Net, normalise
 from segkit.outputs import write_las, write_result, write_viewer_ply
@@ -72,7 +73,8 @@ class FinetunedSegmenter:
             out = self.nets[kind](normalise(xyz, xyz.min(0), xyz.max(0)), rgb, normal)
         return out.argmax(1).cpu().numpy()
 
-    def segment_file(self, path, out_dir, progress=None, points=200_000, mesh_points=120_000, seed=0, kind=None):
+    def segment_file(self, path, out_dir, progress=None, points=200_000, mesh_points=120_000,
+                     seed=0, kind=None, ground="keep"):
         """Segment one file into out_dir (standard result folder + LAS / viewer files). Returns a summary dict."""
         def step(stage, frac):
             if progress:
@@ -116,6 +118,11 @@ class FinetunedSegmenter:
         else:
             step("reading", 0.05)
             mesh = load_mesh(path)
+            plate = base_plate_share(mesh)
+            ground_state = "none"
+            if ground == "cut":
+                mesh, cut = cut_base_plate(mesh)
+                ground_state = "cut" if cut else "kept"
             tick("read")
             step("sampling", 0.25)
             xyz, face_index, rgb, normal = sample_mesh_points(mesh, mesh_points, seed=seed, grey=GREY)
@@ -126,7 +133,8 @@ class FinetunedSegmenter:
             step("writing", 0.7)
             up_from = mesh.metadata.get("up_from")
             info.update(faces=int(len(mesh.faces)), predicted_points=int(len(xyz)),
-                        up="Z" if up_from is None else f"{'XYZ'[up_from]}->Z")
+                        up="Z" if up_from is None else f"{'XYZ'[up_from]}->Z",
+                        base_plate=round(100 * plate, 1), ground=ground_state)
             write_result(out, xyz, labels, names, mesh=mesh, face_index=face_index, run_info=info)
         tick("write")
         step("done", 1.0)

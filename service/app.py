@@ -117,7 +117,7 @@ def create_app(data_root=None, token=None, segmenter_factory=real_segmenter, max
         save_meta(uid, {"filename": name, "ext": ext, "chunks": 0, "size": 0, "created": time.time()})
         return uid
 
-    def queue_job(job_id, received, filename, worker):
+    def queue_job(job_id, received, filename, worker, ground="keep"):
         """received = <job folder>/input<ext>, fully written. Unpack/check it and queue the job."""
         folder = store.job_dir(job_id)
         size = received.stat().st_size if received.is_file() else 0
@@ -128,7 +128,7 @@ def create_app(data_root=None, token=None, segmenter_factory=real_segmenter, max
         except InputError as e:
             shutil.rmtree(folder, ignore_errors=True)
             raise HTTPException(400, str(e)) from e
-        store.create(job_id, Path(filename).name, kind, size, input=rel)
+        store.create(job_id, Path(filename).name, kind, size, input=rel, ground=ground)
         worker.wake()
         return {"id": job_id, "kind": kind, "size": size}
 
@@ -198,7 +198,9 @@ def create_app(data_root=None, token=None, segmenter_factory=real_segmenter, max
                 "max_upload_gb": max_bytes / 2**30}
 
     @app.post("/api/jobs", dependencies=[Depends(auth)], status_code=201)
-    async def create_job(request: Request, filename: str):
+    async def create_job(request: Request, filename: str, ground: str = "keep"):
+        if ground not in ("keep", "cut"):
+            raise HTTPException(400, "ground must be keep or cut")
         try:
             ext = check_filename(filename)
         except InputError as e:
@@ -218,7 +220,7 @@ def create_app(data_root=None, token=None, segmenter_factory=real_segmenter, max
         except HTTPException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
-        return queue_job(job_id, dst, filename, request.app.state.worker)
+        return queue_job(job_id, dst, filename, request.app.state.worker, ground=ground)
 
     @app.get("/api/jobs", dependencies=[Depends(auth)])
     def list_jobs(limit: int = 100):

@@ -56,7 +56,8 @@ class Worker(threading.Thread):
         try:
             row = store.get(job_id)
             summary = self.segmenter.segment_file(store.input_path(job_id), store.result_dir(job_id),
-                                                  progress=progress, kind=row["kind"])
+                                                  progress=progress, kind=row["kind"],
+                                                  ground=row["ground"] or "keep")
             files = sorted(p.name for p in store.result_dir(job_id).iterdir() if p.is_file())
             store.update(job_id, status="done", stage="done", progress=1.0, finished=time.time(),
                          result={**summary, "files": files})
