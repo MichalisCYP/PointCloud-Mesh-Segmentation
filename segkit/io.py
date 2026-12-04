@@ -98,9 +98,62 @@ def _read_npz(path, *_):
     return z["coord"], get("color"), get("normal"), get("label")
 
 
+def _split(line, delimiter):
+    return line.split(delimiter) if delimiter else line.split()
+
+
+def _is_numeric_row(line, delimiter):
+    fields = [f for f in _split(line, delimiter) if f.strip()]
+    if len(fields) < 3:
+        return False
+    try:
+        [float(f) for f in fields]
+    except ValueError:
+        return False
+    return True
+
+
+def _text_rows(path, limit=50):
+    """Non-empty, non-comment lines: enough to sniff a delimiter and a header."""
+    rows = []
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as handle:
+        for line in handle:
+            text = line.strip()
+            if not text or text.startswith("#"):
+                continue
+            rows.append(text)
+            if len(rows) >= limit:
+                break
+    return rows
+
+
+def _sniff_text(path):
+    """(delimiter, skiprows) for a CSV/TXT point file: comma, semicolon, tab or spaces.
+
+    Scanner exports vary: comma-separated with a header row, semicolon (European
+    locales), tab, or plain whitespace. One header line is skipped when the first
+    row is not numeric; anything else that does not parse is rejected with the
+    offending line instead of numpy's bare conversion error.
+    """
+    rows = _text_rows(path)
+    if not rows:
+        raise ValueError(f"{path.name}: no point rows found")
+    for delimiter in (",", ";", "\t", None):
+        if all(_is_numeric_row(row, delimiter) for row in rows):
+            return delimiter, 0
+        if len(rows) > 1 and not _is_numeric_row(rows[0], delimiter) and all(
+            _is_numeric_row(row, delimiter) for row in rows[1:]
+        ):
+            return delimiter, 1
+    raise ValueError(f"{path.name}: expected numeric XYZ columns, got {rows[0][:60]!r}")
+
+
 def _read_txt(path, _, cols):
     cols = cols.split(",")
-    data = np.atleast_2d(np.loadtxt(path, delimiter="," if path.suffix == ".csv" else None))
+    delimiter, skiprows = _sniff_text(path)
+    data = np.atleast_2d(
+        np.loadtxt(path, delimiter=delimiter, skiprows=skiprows, comments="#")
+    )
 
     def get(*names):
         idx = [cols.index(n) for n in names if n in cols]
