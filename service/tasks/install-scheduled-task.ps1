@@ -14,13 +14,14 @@
 # The tasks use S4U logon: they run in the user's context at boot without storing the
 # password. S4U needs the "Log on as a batch job" right (Administrators have it) and
 # loads the user profile, so the SSH key under %USERPROFILE%\.ssh stays readable.
-# Pass -Password to fall back to a stored-password logon instead.
+# Pass -UsePassword to fall back to a stored-password logon instead (prompts once).
 
 [CmdletBinding()]
 param(
     [string]$TaskName = "segkit-service",
     [string]$User = "$env:USERDOMAIN\$env:USERNAME",
     [string]$Password = "",
+    [switch]$UsePassword,
     [string]$Wrapper = "",
     [switch]$All,
     [switch]$Uninstall
@@ -80,6 +81,17 @@ if ($Uninstall) {
 foreach ($target in $targets) {
     if (-not (Test-Path -LiteralPath $target.Wrapper)) {
         throw "Wrapper not found: $($target.Wrapper)"
+    }
+}
+
+if ($UsePassword -and [string]::IsNullOrEmpty($Password)) {
+    $secure = Read-Host -AsSecureString "Password for $User (stored by the task scheduler)"
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {
+        $Password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    }
+    finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
     }
 }
 
