@@ -48,23 +48,27 @@ The wrapper runs `.venv-utonia\Scripts\python.exe -m service.launch`, defaults t
 the docs unless `SEGKIT_DOCS` says otherwise, and writes logs to `data\service\logs\service-<timestamp>.{out,err}.log`.
 `GET /health` is unauthenticated and does not load or call the model, so it is safe for tunnel/task probes.
 
-To start it at boot, run an elevated PowerShell (the AtStartup task needs the account password):
+The tunnel is a separate process: it forwards remote `127.0.0.1:18000` to local `127.0.0.1:8000` and reconnects
+with backoff. It uses `%USERPROFILE%\.ssh\segkit_tunnel` when that key exists, otherwise ssh's normal config:
 
 ```powershell
-.\service\tasks\install-scheduled-task.ps1 -User "DOMAIN\user"
-.\service\tasks\install-scheduled-task.ps1 -TaskName "segkit-service" -User "DOMAIN\user" -Uninstall
-```
-
-Then start the reverse tunnel, which forwards remote `127.0.0.1:18000` to local `127.0.0.1:8000` and reconnects
-with backoff:
-
-```powershell
-$env:SEGKIT_TUNNEL_KEY = "C:\path\to\id_ed25519"
 .\tools\tunnel.ps1
 ```
 
-`HERIFORGE_HOST` (default `10.20.111.140`) and `HERIFORGE_USER` (default `root`) can be overridden in the
-environment. The tunnel must preserve `/` because the web page uses root-absolute `/api/...` URLs.
+`HERIFORGE_HOST` (default `10.20.111.140`), `HERIFORGE_USER` (default `root`) and `SEGKIT_TUNNEL_KEY` can be
+overridden in the environment. The tunnel must preserve `/` because the web page uses root-absolute `/api/...` URLs.
+
+To start both at boot, run an elevated PowerShell. It registers `segkit-service` and `segkit-tunnel` as AtStartup
+tasks with S4U logon, so they run whether the user is logged on or not and no password is stored:
+
+```powershell
+.\service\tasks\install-scheduled-task.ps1 -All
+.\service\tasks\install-scheduled-task.ps1 -All -Uninstall
+```
+
+Both tasks start 30 s after boot so the network is up before the tunnel dials out, and retry three times a minute
+after a failure. Service logs go to `data\service\logs\service-<timestamp>.{out,err}.log`, the tunnel's to
+`data\service\logs\tunnel-<date>.log`.
 
 ## What you get back
 
